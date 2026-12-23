@@ -30,6 +30,18 @@ public class GraphQLConfiguration implements
     @EzyProperty("graphql.authenticated")
     private boolean graphQLAuthenticated;
 
+    @EzyProperty("graphql.max_query_length")
+    private int graphQLMaxQueryLength =
+        GraphQLSchemaParser.DEFAULT_MAX_QUERY_LENGTH;
+
+    @EzyProperty("graphql.max_query_depth")
+    private int graphQLMaxQueryDepth =
+        GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEPTH;
+
+    @EzyProperty("graphql.max_query_fields")
+    private int graphQLMaxQueryFields =
+        GraphQLSchemaParser.DEFAULT_MAX_QUERY_FIELDS;
+
     private EzySingletonFactory singletonFactory;
 
     @SuppressWarnings("unchecked")
@@ -43,7 +55,10 @@ public class GraphQLConfiguration implements
         ObjectMapper objectMapper = graphQLObjectMapperFactory
             .newObjectMapper();
         GraphQLSchemaParser schemaParser = new GraphQLSchemaParser(
-            objectMapper
+            objectMapper,
+            graphQLMaxQueryLength,
+            graphQLMaxQueryDepth,
+            graphQLMaxQueryFields
         );
         GraphQLDataFilter dataFilter = new GraphQLDataFilter();
         GraphQLDataFetcherManager.Builder dataFetcherManagerBuilder =
