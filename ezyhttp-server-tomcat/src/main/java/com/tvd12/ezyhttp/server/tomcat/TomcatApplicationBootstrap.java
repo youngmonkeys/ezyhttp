@@ -93,6 +93,12 @@ public class TomcatApplicationBootstrap
     @EzyProperty("server.multipart.max_request_size")
     protected String multipartMaxRequestSize = "5MB";
 
+    @EzyProperty("server.multipart.max_part_count")
+    protected int multipartMaxPartCount = 50;
+
+    @EzyProperty("server.multipart.max_part_header_size")
+    protected String multipartMaxPartHeaderSize = "2KB";
+
     @EzyProperty("server.compression.enable")
     protected boolean compressionEnable = true;
 
@@ -224,6 +230,10 @@ public class TomcatApplicationBootstrap
         );
         connector.setMaxParameterCount(maxRequestParameterCount);
         connector.setMaxCookieCount(maxCookieCount);
+        connector.setMaxPartCount(multipartMaxPartCount);
+        connector.setMaxPartHeaderSize(
+            (int) FileSizes.toByteSize(multipartMaxPartHeaderSize)
+        );
         if (compressionEnable) {
             connector.setProperty("compression", "on");
             connector.setProperty(
