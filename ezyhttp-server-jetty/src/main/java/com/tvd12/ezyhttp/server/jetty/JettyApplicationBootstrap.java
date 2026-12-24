@@ -92,6 +92,12 @@ public class JettyApplicationBootstrap
     @EzyProperty("server.compression.excluded_mime_types")
     protected String[] compressionExcludedMimeTypes;
 
+    @EzyProperty("server.forwarded.enable")
+    protected boolean forwardedEnable = true;
+
+    @EzyProperty("server.forwarded.trusted_proxies")
+    protected String forwardedTrustedProxies;
+
     @EzyProperty("cors.enable")
     protected boolean corsEnable;
 
@@ -148,7 +154,13 @@ public class JettyApplicationBootstrap
 
     private List<Connector> createConnectors() {
         HttpConfiguration httpConfig = newHttpConfiguration();
-        httpConfig.addCustomizer(new ForwardedRequestCustomizer());
+        if (forwardedEnable) {
+            httpConfig.addCustomizer(
+                new TrustedProxyForwardedRequestCustomizer(
+                    forwardedTrustedProxies
+                )
+            );
+        }
         ServerConnector connector = new ServerConnector(
             server,
             new HttpConnectionFactory(httpConfig)
