@@ -11,9 +11,14 @@ import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
-import java.net.HttpURLConnection;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.ServerSocket;
-import java.net.URL;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 
 public class JettyCorsTest {
 
@@ -21,8 +26,8 @@ public class JettyCorsTest {
     private ApplicationContext allowedOriginContext;
     private JettyApplicationBootstrap anyOriginBootstrap;
     private JettyApplicationBootstrap allowedOriginBootstrap;
-    private String anyOriginBaseUrl;
-    private String allowedOriginBaseUrl;
+    private int anyOriginPort;
+    private int allowedOriginPort;
 
     private static final String ALLOWED_ORIGIN = "https://app.example.com";
     private static final String EVIL_ORIGIN = "https://evil.example.com";
@@ -31,14 +36,12 @@ public class JettyCorsTest {
 
     @BeforeClass
     public void setUp() throws Exception {
-        int anyOriginPort = freePort();
-        anyOriginBaseUrl = "http://127.0.0.1:" + anyOriginPort;
+        anyOriginPort = freePort();
         anyOriginContext = newApplicationContext();
         anyOriginBootstrap = newBootstrap(anyOriginContext, anyOriginPort, "*");
         anyOriginBootstrap.start();
 
-        int allowedOriginPort = freePort();
-        allowedOriginBaseUrl = "http://127.0.0.1:" + allowedOriginPort;
+        allowedOriginPort = freePort();
         allowedOriginContext = newApplicationContext();
         allowedOriginBootstrap = newBootstrap(
             allowedOriginContext,
@@ -67,31 +70,25 @@ public class JettyCorsTest {
     @Test
     public void anyOriginWithoutCredentialsTest() throws Exception {
         // given
-        HttpURLConnection connection = get(anyOriginBaseUrl, EVIL_ORIGIN);
+        Map<String, String> headers = get(anyOriginPort, EVIL_ORIGIN);
 
         // when
-        String allowCredentials = connection.getHeaderField(
-            "Access-Control-Allow-Credentials"
-        );
-        connection.disconnect();
+        String allowOrigin = headers.get("access-control-allow-origin");
+        String allowCredentials = headers.get("access-control-allow-credentials");
 
         // then
+        Asserts.assertEquals(allowOrigin, EVIL_ORIGIN);
         Asserts.assertNull(allowCredentials);
     }
 
     @Test
     public void allowedOriginWithCredentialsTest() throws Exception {
         // given
-        HttpURLConnection connection = get(allowedOriginBaseUrl, ALLOWED_ORIGIN);
+        Map<String, String> headers = get(allowedOriginPort, ALLOWED_ORIGIN);
 
         // when
-        String allowOrigin = connection.getHeaderField(
-            "Access-Control-Allow-Origin"
-        );
-        String allowCredentials = connection.getHeaderField(
-            "Access-Control-Allow-Credentials"
-        );
-        connection.disconnect();
+        String allowOrigin = headers.get("access-control-allow-origin");
+        String allowCredentials = headers.get("access-control-allow-credentials");
 
         // then
         Asserts.assertEquals(allowOrigin, ALLOWED_ORIGIN);
@@ -101,16 +98,11 @@ public class JettyCorsTest {
     @Test
     public void notAllowedOriginTest() throws Exception {
         // given
-        HttpURLConnection connection = get(allowedOriginBaseUrl, EVIL_ORIGIN);
+        Map<String, String> headers = get(allowedOriginPort, EVIL_ORIGIN);
 
         // when
-        String allowOrigin = connection.getHeaderField(
-            "Access-Control-Allow-Origin"
-        );
-        String allowCredentials = connection.getHeaderField(
-            "Access-Control-Allow-Credentials"
-        );
-        connection.disconnect();
+        String allowOrigin = headers.get("access-control-allow-origin");
+        String allowCredentials = headers.get("access-control-allow-credentials");
 
         // then
         Asserts.assertNull(allowOrigin);
@@ -185,15 +177,45 @@ public class JettyCorsTest {
         return bootstrap.newCrossOriginFilter().getInitParameter(name);
     }
 
-    private static HttpURLConnection get(
-        String baseUrl,
+    private static Map<String, String> get(
+        int port,
         String origin
     ) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection)
-            new URL(baseUrl + "/cors/not-found").openConnection();
-        connection.setRequestProperty("Origin", origin);
-        connection.getResponseCode();
-        return connection;
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            socket.setSoTimeout(5000);
+            OutputStream outputStream = socket.getOutputStream();
+            outputStream.write(
+                (
+                    "GET /cors/not-found HTTP/1.1\r\n" +
+                        "Host: 127.0.0.1:" + port + "\r\n" +
+                        "Origin: " + origin + "\r\n" +
+                        "Connection: close\r\n\r\n"
+                ).getBytes(StandardCharsets.US_ASCII)
+            );
+            outputStream.flush();
+            InputStream inputStream = socket.getInputStream();
+            ByteArrayOutputStream response = new ByteArrayOutputStream();
+            byte[] buffer = new byte[1024];
+            int read;
+            while ((read = inputStream.read(buffer)) > 0) {
+                response.write(buffer, 0, read);
+            }
+            String text = new String(response.toByteArray(), StandardCharsets.ISO_8859_1);
+            int headerEnd = text.indexOf("\r\n\r\n");
+            String head = headerEnd < 0 ? text : text.substring(0, headerEnd);
+            Map<String, String> headers = new HashMap<>();
+            String[] lines = head.split("\r\n");
+            for (int i = 1; i < lines.length; ++i) {
+                int colon = lines[i].indexOf(':');
+                if (colon > 0) {
+                    headers.put(
+                        lines[i].substring(0, colon).trim().toLowerCase(),
+                        lines[i].substring(colon + 1).trim()
+                    );
+                }
+            }
+            return headers;
+        }
     }
 
     private ApplicationContext newApplicationContext() {

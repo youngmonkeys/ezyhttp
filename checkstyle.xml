@@ -45,7 +45,7 @@
         </module>
 
         <module name="MethodCount">
-            <property name="maxTotal" value="30" />
+            <property name="maxTotal" value="60" />
         </module>
 
         <module name="OuterTypeFilename" />

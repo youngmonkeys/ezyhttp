@@ -1,8 +1,7 @@
 package com.tvd12.ezyhttp.server.core.resources;
 
 import com.tvd12.ezyfox.concurrent.callback.EzyResultCallback;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.tvd12.ezyfox.util.EzyLoggable;
 
 import javax.servlet.ServletOutputStream;
 import javax.servlet.WriteListener;
@@ -11,7 +10,9 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
-public class NonBlockingResourceWriter implements WriteListener {
+public class NonBlockingResourceWriter
+    extends EzyLoggable
+    implements WriteListener {
 
     private final InputStream inputStream;
     private final ServletOutputStream outputStream;
@@ -20,9 +21,6 @@ public class NonBlockingResourceWriter implements WriteListener {
     private final Consumer<NonBlockingResourceWriter> doneListener;
     private final AtomicBoolean done;
     private volatile long lastProgressTime;
-
-    private static final Logger LOGGER =
-        LoggerFactory.getLogger(NonBlockingResourceWriter.class);
 
     public NonBlockingResourceWriter(
         InputStream inputStream,
@@ -95,7 +93,7 @@ public class NonBlockingResourceWriter implements WriteListener {
                 callback.onException(exception);
             }
         } catch (Throwable e) {
-            LOGGER.info("handle download result error", e);
+            logger.info("handle download result error", e);
         } finally {
             if (doneListener != null) {
                 doneListener.accept(this);

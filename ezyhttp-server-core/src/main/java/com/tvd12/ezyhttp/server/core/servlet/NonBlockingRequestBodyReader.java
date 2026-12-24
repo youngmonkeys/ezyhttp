@@ -1,9 +1,8 @@
 package com.tvd12.ezyhttp.server.core.servlet;
 
+import com.tvd12.ezyfox.util.EzyLoggable;
 import com.tvd12.ezyhttp.core.constant.StatusCodes;
 import com.tvd12.ezyhttp.core.exception.HttpRequestException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.servlet.AsyncContext;
 import javax.servlet.ReadListener;
@@ -15,7 +14,9 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public class NonBlockingRequestBodyReader implements ReadListener {
+public class NonBlockingRequestBodyReader
+    extends EzyLoggable
+    implements ReadListener {
 
     private final AsyncContext asyncContext;
     private final ServletInputStream inputStream;
@@ -31,8 +32,6 @@ public class NonBlockingRequestBodyReader implements ReadListener {
     private static final int STATE_PROCESSING = 1;
     private static final int STATE_DONE = 2;
     private static final int BUFFER_SIZE = 8 * 1024;
-    private static final Logger LOGGER =
-        LoggerFactory.getLogger(NonBlockingRequestBodyReader.class);
 
     public NonBlockingRequestBodyReader(
         AsyncContext asyncContext,
@@ -86,7 +85,7 @@ public class NonBlockingRequestBodyReader implements ReadListener {
         try {
             callback.onBodyRead(body.toByteArray());
         } catch (Throwable e) {
-            LOGGER.warn("handle request after reading body error", e);
+            logger.warn("handle request after reading body error", e);
         } finally {
             state.set(STATE_DONE);
             complete();
@@ -115,7 +114,7 @@ public class NonBlockingRequestBodyReader implements ReadListener {
         try {
             callback.onBodyReadFailed(statusCode, e);
         } catch (Throwable ex) {
-            LOGGER.info("handle read request body failure error", ex);
+            logger.info("handle read request body failure error", ex);
         } finally {
             complete();
         }
@@ -132,7 +131,7 @@ public class NonBlockingRequestBodyReader implements ReadListener {
         try {
             asyncContext.complete();
         } catch (Throwable e) {
-            LOGGER.debug("complete async context error", e);
+            logger.debug("complete async context error", e);
         }
     }
 

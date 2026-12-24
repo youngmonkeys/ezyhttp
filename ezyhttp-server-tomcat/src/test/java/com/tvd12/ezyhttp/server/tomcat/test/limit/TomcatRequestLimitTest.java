@@ -281,7 +281,10 @@ public class TomcatRequestLimitTest {
             Collections.singletonMap("token", "valid")
         );
 
-        Assert.assertNotEquals(response.status, OK, response.toString());
+        Assert.assertTrue(
+            response.body.contains("FileCountLimitExceededException"),
+            response.toString()
+        );
         Assert.assertEquals(LimitState.HANDLED_UPLOADS.get(), 0);
     }
 
@@ -302,7 +305,10 @@ public class TomcatRequestLimitTest {
             Collections.singletonMap("token", "valid")
         );
 
-        Assert.assertNotEquals(response.status, OK, response.toString());
+        Assert.assertTrue(
+            response.body.contains("Header section has more than 512 bytes"),
+            response.toString()
+        );
         Assert.assertEquals(LimitState.HANDLED_UPLOADS.get(), 0);
     }
 
