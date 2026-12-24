@@ -272,11 +272,16 @@ public class RequestBodySizeLimitHandlerTest {
             long contentLength,
             long requestBodyTimeout
         ) {
-            sut = new RequestBodySizeLimitHandler(
-                maxRequestBodySize,
-                maxMultipartRequestSize,
-                requestBodyTimeout
-            );
+            sut = requestBodyTimeout > 0
+                ? new RequestBodySizeLimitHandler(
+                    maxRequestBodySize,
+                    maxMultipartRequestSize,
+                    requestBodyTimeout
+                )
+                : new RequestBodySizeLimitHandler(
+                    maxRequestBodySize,
+                    maxMultipartRequestSize
+                );
             next = mock(Handler.class);
             sut.setHandler(next);
             httpInput = mock(HttpInput.class);
