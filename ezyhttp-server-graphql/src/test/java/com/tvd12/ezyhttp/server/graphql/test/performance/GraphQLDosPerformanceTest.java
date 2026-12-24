@@ -133,6 +133,8 @@ public class GraphQLDosPerformanceTest {
             "{me(a:" + repeat("[", 49_000) + repeat("]", 49_000) + "){id}}", null
         });
         payloads.put("many variables", new String[] {"{me(a:[" + repeat("$x,", 33_000) + "1]){id}}", null});
+        payloads.put("many top level queries", new String[] {fit("", "{me}", ""), null});
+        payloads.put("many top level fields", new String[] {fit("{", "me ", "}"), null});
         payloads.put("unclosed parentheses", new String[] {fit("{me", "(", "}"), null});
         payloads.put("repeated operation name", new String[] {fit("query", " a", ""), "a"});
         payloads.put("repeated operation name then brace", new String[] {fit("", "a ", "{x}"), "a"});

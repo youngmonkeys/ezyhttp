@@ -42,6 +42,10 @@ public class GraphQLConfiguration implements
     private int graphQLMaxQueryFields =
         GraphQLSchemaParser.DEFAULT_MAX_QUERY_FIELDS;
 
+    @EzyProperty("graphql.max_query_definitions")
+    private int graphQLMaxQueryDefinitions =
+        GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEFINITIONS;
+
     private EzySingletonFactory singletonFactory;
 
     @SuppressWarnings("unchecked")
@@ -58,7 +62,8 @@ public class GraphQLConfiguration implements
             objectMapper,
             graphQLMaxQueryLength,
             graphQLMaxQueryDepth,
-            graphQLMaxQueryFields
+            graphQLMaxQueryFields,
+            graphQLMaxQueryDefinitions
         );
         GraphQLDataFilter dataFilter = new GraphQLDataFilter();
         GraphQLDataFetcherManager.Builder dataFetcherManagerBuilder =

@@ -21,10 +21,12 @@ public final class GraphQLSchemaParser {
     private final int maxQueryLength;
     private final int maxQueryDepth;
     private final int maxQueryFields;
+    private final int maxQueryDefinitions;
 
     public static final int DEFAULT_MAX_QUERY_LENGTH = 100_000;
     public static final int DEFAULT_MAX_QUERY_DEPTH = 20;
     public static final int DEFAULT_MAX_QUERY_FIELDS = 2_000;
+    public static final int DEFAULT_MAX_QUERY_DEFINITIONS = 20;
     private static final String VARIABLE_PLACEHOLDER_FIELD =
         "__ezyhttp_graphql_variable__";
 
@@ -43,6 +45,22 @@ public final class GraphQLSchemaParser {
         int maxQueryDepth,
         int maxQueryFields
     ) {
+        this(
+            objectMapper,
+            maxQueryLength,
+            maxQueryDepth,
+            maxQueryFields,
+            DEFAULT_MAX_QUERY_DEFINITIONS
+        );
+    }
+
+    public GraphQLSchemaParser(
+        ObjectMapper objectMapper,
+        int maxQueryLength,
+        int maxQueryDepth,
+        int maxQueryFields,
+        int maxQueryDefinitions
+    ) {
         this.objectMapper = objectMapper;
         this.maxQueryLength = maxQueryLength > 0
             ? maxQueryLength
@@ -53,6 +71,9 @@ public final class GraphQLSchemaParser {
         this.maxQueryFields = maxQueryFields > 0
             ? maxQueryFields
             : DEFAULT_MAX_QUERY_FIELDS;
+        this.maxQueryDefinitions = maxQueryDefinitions > 0
+            ? maxQueryDefinitions
+            : DEFAULT_MAX_QUERY_DEFINITIONS;
     }
 
     public GraphQLSchema parseQuery(
@@ -92,6 +113,7 @@ public final class GraphQLSchemaParser {
         int queryLength = query.length();
         int nameLength = 0;
         int fieldCount = 0;
+        int queryDefinitionCount = 0;
         char[] nameBuffer = new char[128];
         for (int i = 0; i < queryLength; ++i) {
             char ch = query.charAt(i);
@@ -164,8 +186,10 @@ public final class GraphQLSchemaParser {
                         );
                         nameLength = 0;
                     }
-                    schemaBuilder.addQueryDefinition(
-                        (GraphQLQueryDefinition) item.build()
+                    queryDefinitionCount = addQueryDefinition(
+                        schemaBuilder,
+                        item,
+                        queryDefinitionCount
                     );
                     continue;
                 }
@@ -187,8 +211,10 @@ public final class GraphQLSchemaParser {
 
                 if (stack.size() == 1) {
                     GraphQLField.Builder item = stack.pop();
-                    schemaBuilder.addQueryDefinition(
-                        (GraphQLQueryDefinition) item.build()
+                    queryDefinitionCount = addQueryDefinition(
+                        schemaBuilder,
+                        item,
+                        queryDefinitionCount
                     );
                 }
             } else if (ch == ' ') { // ',' '\t' '\n' '+' have been removed
@@ -204,8 +230,10 @@ public final class GraphQLSchemaParser {
                     GraphQLField.Builder item = stack.pop();
                     item.name(String.copyValueOf(nameBuffer, 0, nameLength));
                     nameLength = 0;
-                    schemaBuilder.addQueryDefinition(
-                        (GraphQLQueryDefinition) item.build()
+                    queryDefinitionCount = addQueryDefinition(
+                        schemaBuilder,
+                        item,
+                        queryDefinitionCount
                     );
 
                     GraphQLQueryDefinition.Builder queryBuilder =
@@ -257,6 +285,23 @@ public final class GraphQLSchemaParser {
             );
         }
         return newFieldCount;
+    }
+
+    private int addQueryDefinition(
+        GraphQLSchema.Builder schemaBuilder,
+        GraphQLField.Builder queryDefinitionBuilder,
+        int queryDefinitionCount
+    ) {
+        int newQueryDefinitionCount = queryDefinitionCount + 1;
+        if (newQueryDefinitionCount > maxQueryDefinitions) {
+            throw newLimitExceededException(
+                "number of queries exceeds the limit: " + maxQueryDefinitions
+            );
+        }
+        schemaBuilder.addQueryDefinition(
+            (GraphQLQueryDefinition) queryDefinitionBuilder.build()
+        );
+        return newQueryDefinitionCount;
     }
 
     private GraphQLObjectMapperException newLimitExceededException(
