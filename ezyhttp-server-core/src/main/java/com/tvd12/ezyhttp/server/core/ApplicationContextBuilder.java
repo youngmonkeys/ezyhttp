@@ -25,6 +25,7 @@ import com.tvd12.ezyfox.builder.EzyBuilder;
 import com.tvd12.ezyfox.reflect.EzyClasses;
 import com.tvd12.ezyfox.reflect.EzyPackages;
 import com.tvd12.ezyfox.reflect.EzyReflection;
+import com.tvd12.ezyfox.util.EzyLoggable;
 import com.tvd12.ezyhttp.core.annotation.BodyConvert;
 import com.tvd12.ezyhttp.core.annotation.Interceptor;
 import com.tvd12.ezyhttp.core.annotation.StringConvert;
@@ -48,6 +49,7 @@ import com.tvd12.ezyhttp.server.core.manager.ControllerManager;
 import com.tvd12.ezyhttp.server.core.manager.ExceptionHandlerManager;
 import com.tvd12.ezyhttp.server.core.manager.InterceptorManager;
 import com.tvd12.ezyhttp.server.core.manager.RequestHandlerManager;
+import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import com.tvd12.ezyhttp.server.core.request.RequestURI;
 import com.tvd12.ezyhttp.server.core.resources.Resource;
 import com.tvd12.ezyhttp.server.core.resources.ResourceResolver;
@@ -57,7 +59,9 @@ import com.tvd12.ezyhttp.server.core.util.ServiceAnnotations;
 import com.tvd12.ezyhttp.server.core.view.*;
 
 @SuppressWarnings({"rawtypes", "unchecked", "MethodCount"})
-public class ApplicationContextBuilder implements EzyBuilder<ApplicationContext> {
+public class ApplicationContextBuilder
+    extends EzyLoggable
+    implements EzyBuilder<ApplicationContext> {
 
     protected final Properties properties;
     protected final Set<String> packageToScans;
@@ -368,6 +372,9 @@ public class ApplicationContextBuilder implements EzyBuilder<ApplicationContext>
         componentManager.setRequireMultipartAccept(isRequireMultipartAccept(beanContext));
         componentManager.setManagementPort(getManagementPort(beanContext));
         componentManager.setAsyncDefaultTimeout(getAsyncDefaultTimeout(beanContext));
+        componentManager.setRedirectionAttributesCookieCodec(
+            newRedirectionAttributesCookieCodec(beanContext)
+        );
         componentManager.setUnhandledErrorHandler(uncaughtErrorHandlers);
         componentManager.addRequestResponseWatchers(requestResponseWathcers);
     }
@@ -394,6 +401,24 @@ public class ApplicationContextBuilder implements EzyBuilder<ApplicationContext>
 
     private int getAsyncDefaultTimeout(EzyBeanContext beanContext) {
         return beanContext.getProperty(ASYNC_DEFAULT_TIMEOUT, int.class, 0);
+    }
+
+    private RedirectionAttributesCookieCodec newRedirectionAttributesCookieCodec(
+        EzyBeanContext beanContext
+    ) {
+        String secret = beanContext.getProperty(
+            SERVER_REDIRECT_ATTRIBUTES_SECRET,
+            String.class
+        );
+        if (secret == null || secret.trim().isEmpty()) {
+            logger.warn(
+                "{} is not set, a random key is used to sign redirection attributes, " +
+                    "set the same value on every node when running multiple nodes",
+                SERVER_REDIRECT_ATTRIBUTES_SECRET
+            );
+            return RedirectionAttributesCookieCodec.getDefault();
+        }
+        return new RedirectionAttributesCookieCodec(secret);
     }
 
     protected ViewContext buildViewContext(EzyBeanContext beanContext) {

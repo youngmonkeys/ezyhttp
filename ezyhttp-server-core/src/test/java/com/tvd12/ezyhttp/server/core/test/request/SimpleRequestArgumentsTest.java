@@ -1,11 +1,11 @@
 package com.tvd12.ezyhttp.server.core.test.request;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tvd12.ezyfox.security.EzyBase64;
 import com.tvd12.ezyfox.util.EzyMapBuilder;
 import com.tvd12.ezyhttp.core.constant.ContentTypes;
 import com.tvd12.ezyhttp.core.constant.HttpMethod;
 import com.tvd12.ezyhttp.server.core.constant.CoreConstants;
+import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import com.tvd12.ezyhttp.server.core.request.SimpleRequestArguments;
 import com.tvd12.test.assertion.Asserts;
 import org.testng.annotations.Test;
@@ -377,9 +377,9 @@ public class SimpleRequestArgumentsTest {
         data.put("hello", Collections.singletonMap("foo", true));
         data.put("world", Collections.singletonMap("bar", 10));
 
-        String dataString = EzyBase64.encodeUtf(
-            objectMapper.writeValueAsString(data)
-        );
+        String dataString = RedirectionAttributesCookieCodec
+            .getDefault()
+            .encode(objectMapper.writeValueAsString(data));
 
         Cookie cookie = new Cookie(
             CoreConstants.COOKIE_REDIRECT_ATTRIBUTES_NAME,
@@ -436,7 +436,9 @@ public class SimpleRequestArgumentsTest {
         sut.setObjectMapper(objectMapper);
         sut.setResponse(mock(HttpServletResponse.class));
 
-        String dataString = EzyBase64.encodeUtf("hello world");
+        String dataString = RedirectionAttributesCookieCodec
+            .getDefault()
+            .encode("hello world");
 
         Cookie cookie = new Cookie(
             CoreConstants.COOKIE_REDIRECT_ATTRIBUTES_NAME,
@@ -452,6 +454,44 @@ public class SimpleRequestArgumentsTest {
         Asserts.assertNull(actualAttributes);
         Asserts.assertNull(sut.getRedirectionAttribute("hello"));
         Asserts.assertNull(sut.getRedirectionAttribute("hello", Map.class));
+    }
+
+    @Test
+    public void setRedirectionAttributesFromForgedCookieTest() {
+        // given
+        ObjectMapper objectMapper = new ObjectMapper();
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.isSecure()).thenReturn(true);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        SimpleRequestArguments sut = new SimpleRequestArguments();
+        sut.setObjectMapper(objectMapper);
+        sut.setRequest(request);
+        sut.setResponse(response);
+        sut.setRedirectionAttributesCookieCodec(
+            new RedirectionAttributesCookieCodec("secret")
+        );
+
+        String dataString = new RedirectionAttributesCookieCodec("other-secret")
+            .encode("{\"redirectUri\":\"https://evil.com\"}");
+        sut.setCookies(
+            new Cookie[]{
+                new Cookie(
+                    CoreConstants.COOKIE_REDIRECT_ATTRIBUTES_NAME,
+                    dataString
+                )
+            }
+        );
+
+        // when
+        sut.setRedirectionAttributesFromCookie();
+
+        // then
+        Asserts.assertNull(sut.getRedirectionAttributes());
+        verify(response, times(1)).addHeader(
+            "Set-Cookie",
+            "ezyRedirectAttributes=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax; Secure"
+        );
+        sut.release();
     }
 
     @Test

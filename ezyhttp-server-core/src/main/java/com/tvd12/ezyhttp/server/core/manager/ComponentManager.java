@@ -9,6 +9,7 @@ import com.tvd12.ezyhttp.core.codec.DataConverters;
 import com.tvd12.ezyhttp.core.json.ObjectMapperBuilder;
 import com.tvd12.ezyhttp.server.core.handler.RequestResponseWatcher;
 import com.tvd12.ezyhttp.server.core.handler.UnhandledErrorHandler;
+import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import com.tvd12.ezyhttp.server.core.view.ViewContext;
 
 import lombok.Getter;
@@ -31,6 +32,8 @@ public final class ComponentManager implements EzyDestroyable {
     private int asyncDefaultTimeout;
     @Setter
     private ViewContext viewContext;
+    @Setter
+    private RedirectionAttributesCookieCodec redirectionAttributesCookieCodec;
     private final ObjectMapper objectMapper;
     private final DataConverters dataConverters;
     private UnhandledErrorHandler unhandledErrorHandler;
@@ -48,6 +51,8 @@ public final class ComponentManager implements EzyDestroyable {
         this.interceptorManager = new InterceptorManager();
         this.requestHandlerManager = new RequestHandlerManager();
         this.exceptionHandlerManager = new ExceptionHandlerManager();
+        this.redirectionAttributesCookieCodec =
+            RedirectionAttributesCookieCodec.getDefault();
     }
 
     public void setUnhandledErrorHandler(List<UnhandledErrorHandler> handlers) {

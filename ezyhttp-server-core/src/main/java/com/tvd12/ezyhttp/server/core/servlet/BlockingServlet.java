@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tvd12.ezyfox.io.EzyCollections;
 import com.tvd12.ezyfox.io.EzyStrings;
 import com.tvd12.ezyfox.reflect.EzyClassTree;
-import com.tvd12.ezyfox.security.EzyBase64;
 import com.tvd12.ezyhttp.core.codec.BodySerializer;
 import com.tvd12.ezyhttp.core.codec.DataConverters;
 import com.tvd12.ezyhttp.core.constant.ContentTypes;
@@ -26,6 +25,7 @@ import com.tvd12.ezyhttp.server.core.manager.InterceptorManager;
 import com.tvd12.ezyhttp.server.core.manager.RequestHandlerManager;
 import com.tvd12.ezyhttp.server.core.manager.RequestURIManager;
 import com.tvd12.ezyhttp.server.core.request.DeferredMultipartHttpServletRequest;
+import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import com.tvd12.ezyhttp.server.core.request.SimpleRequestArguments;
 import com.tvd12.ezyhttp.server.core.response.NoBodyHttpServletResponse;
@@ -65,6 +65,7 @@ public class BlockingServlet extends HttpServlet {
     private boolean requireMultipartAccept;
     private int asyncDefaultTimeout;
     protected ViewContext viewContext;
+    protected RedirectionAttributesCookieCodec redirectionAttributesCookieCodec;
     protected ObjectMapper objectMapper;
     protected DataConverters dataConverters;
     protected ComponentManager componentManager;
@@ -79,6 +80,11 @@ public class BlockingServlet extends HttpServlet {
 
     protected final Logger logger = LoggerFactory.getLogger(getClass());
 
+    private static final String SET_COOKIE_HEADER = "Set-Cookie";
+    private static final String CONTENT_TYPE_OPTIONS_HEADER = "X-Content-Type-Options";
+    private static final String NOSNIFF = "nosniff";
+    private static final String TEXT_PLAIN_UTF8_CONTENT_TYPE = "text/plain; charset=UTF-8";
+
     public BlockingServlet(ComponentManager componentManager) {
         this.componentManager = componentManager;
     }
@@ -91,6 +97,8 @@ public class BlockingServlet extends HttpServlet {
         this.requireMultipartAccept = componentManager.isRequireMultipartAccept();
         this.asyncDefaultTimeout = componentManager.getAsyncDefaultTimeout();
         this.viewContext = componentManager.getViewContext();
+        this.redirectionAttributesCookieCodec =
+            componentManager.getRedirectionAttributesCookieCodec();
         this.objectMapper = componentManager.getObjectMapper();
         this.dataConverters = componentManager.getDataConverters();
         this.interceptorManager = componentManager.getInterceptorManager();
@@ -512,12 +520,13 @@ public class BlockingServlet extends HttpServlet {
             Map<String, Object> attributes = redirect.getAttributes();
             if (attributes != null) {
                 String attributesValue = objectMapper.writeValueAsString(attributes);
-                Cookie attributesCookie = new Cookie(
-                    CoreConstants.COOKIE_REDIRECT_ATTRIBUTES_NAME,
-                    EzyBase64.encodeUtf(attributesValue));
-                attributesCookie.setPath("/");
-                attributesCookie.setMaxAge(CoreConstants.COOKIE_REDIRECT_ATTRIBUTES_MAX_AGE);
-                response.addCookie(attributesCookie);
+                response.addHeader(
+                    SET_COOKIE_HEADER,
+                    redirectionAttributesCookieCodec.toSetCookieHeader(
+                        attributesValue,
+                        request.isSecure()
+                    )
+                );
             }
             response.sendRedirect(redirect.getUri() + redirect.getQueryString());
             return;
@@ -562,6 +571,8 @@ public class BlockingServlet extends HttpServlet {
         String str
     ) throws IOException {
         byte[] bytes = EzyStrings.getUtfBytes(str);
+        response.setContentType(TEXT_PLAIN_UTF8_CONTENT_TYPE);
+        response.setHeader(CONTENT_TYPE_OPTIONS_HEADER, NOSNIFF);
         responseBytes(response, bytes);
     }
 
@@ -588,6 +599,9 @@ public class BlockingServlet extends HttpServlet {
         arguments.setUriTemplate(uriTemplate);
         arguments.setCookies(request.getCookies());
         arguments.setObjectMapper(objectMapper);
+        arguments.setRedirectionAttributesCookieCodec(
+            redirectionAttributesCookieCodec
+        );
         arguments.setRedirectionAttributesFromCookie();
         return arguments;
     }

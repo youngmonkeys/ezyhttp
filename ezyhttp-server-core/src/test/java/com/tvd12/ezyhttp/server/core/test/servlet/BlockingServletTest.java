@@ -2,6 +2,7 @@ package com.tvd12.ezyhttp.server.core.test.servlet;
 
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.eq;
+import static org.mockito.Matchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -460,6 +461,8 @@ public class BlockingServletTest {
         verify(response, times(1)).setStatus(StatusCodes.NOT_FOUND);
 
         verify(outputStream, times(1)).write("uri /get-handler-null not found".getBytes());
+        verify(response, times(1)).setContentType("text/plain; charset=UTF-8");
+        verify(response, times(1)).setHeader("X-Content-Type-Options", "nosniff");
 
         componentManager.destroy();
     }
@@ -1576,6 +1579,10 @@ public class BlockingServletTest {
         verify(request, times(1)).getRequestURI();
 
         verify(response, times(1)).sendRedirect("/home");
+        verify(response, times(1)).addHeader(
+            eq("Set-Cookie"),
+            startsWith(CoreConstants.COOKIE_REDIRECT_ATTRIBUTES_NAME + "=")
+        );
 
         verify(interceptor, times(1)).preHandle(any(), any());
         verify(interceptor, times(1)).postHandle(any(), any());

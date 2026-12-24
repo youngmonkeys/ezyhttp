@@ -2,7 +2,6 @@ package com.tvd12.ezyhttp.server.core.request;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tvd12.ezyfox.io.EzyStrings;
-import com.tvd12.ezyfox.security.EzyBase64;
 import com.tvd12.ezyhttp.core.constant.ContentTypes;
 import com.tvd12.ezyhttp.core.constant.HttpMethod;
 import com.tvd12.ezyhttp.core.net.PathVariables;
@@ -21,7 +20,6 @@ import java.io.InputStream;
 import java.util.*;
 import java.util.Map.Entry;
 
-import static com.tvd12.ezyfox.io.EzyStrings.EMPTY_STRING;
 import static com.tvd12.ezyfox.io.EzyStrings.isBlank;
 
 @SuppressWarnings({"unchecked", "MethodCount"})
@@ -37,6 +35,9 @@ public class SimpleRequestArguments implements RequestArguments {
     protected String uriTemplate;
     @Setter
     protected ObjectMapper objectMapper;
+    @Setter
+    protected RedirectionAttributesCookieCodec redirectionAttributesCookieCodec =
+        RedirectionAttributesCookieCodec.getDefault();
     @Getter
     protected HttpServletRequest request;
     @Getter
@@ -317,20 +318,24 @@ public class SimpleRequestArguments implements RequestArguments {
             return;
         }
         try {
-            String value = EzyBase64.decodeUtf(cookie.getValue());
-            this.redirectionAttributes = objectMapper.readValue(
-                value,
-                Map.class
+            String value = redirectionAttributesCookieCodec.decode(
+                cookie.getValue()
             );
+            if (value != null) {
+                this.redirectionAttributes = objectMapper.readValue(
+                    value,
+                    Map.class
+                );
+            }
         } catch (Exception e) {
             // do nothing
         }
-        Cookie newCookie = new Cookie(
-            CoreConstants.COOKIE_REDIRECT_ATTRIBUTES_NAME,
-            EMPTY_STRING
+        response.addHeader(
+            "Set-Cookie",
+            redirectionAttributesCookieCodec.toDeleteCookieHeader(
+                request != null && request.isSecure()
+            )
         );
-        newCookie.setMaxAge(0);
-        response.addCookie(newCookie);
     }
 
     @Override

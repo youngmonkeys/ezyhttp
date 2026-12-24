@@ -6,6 +6,8 @@ public final class PropertyNames {
     public static final String DEBUG = "server.debug";
     public static final String ALLOW_OVERRIDE_URI = "server.allow_override_uri";
     public static final String SERVER_PORT = "server.port";
+    public static final String SERVER_REDIRECT_ATTRIBUTES_SECRET =
+        "server.redirect_attributes.secret";
     public static final String SERVER_MULTIPART_REQUIRE_ACCEPT = "server.multipart.require_accept";
     public static final String MANAGEMENT_ENABLE = "management.enable";
     public static final String MANAGEMENT_PORT = "management.port";
