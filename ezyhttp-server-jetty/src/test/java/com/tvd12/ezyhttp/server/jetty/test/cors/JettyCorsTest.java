@@ -134,6 +134,10 @@ public class JettyCorsTest {
             initParameter(ALLOWED_ORIGIN, false, ALLOW_CREDENTIALS),
             "false"
         );
+        Asserts.assertEquals(
+            initParameter(ALLOWED_ORIGIN, true, ALLOW_CREDENTIALS),
+            "true"
+        );
     }
 
     @Test

@@ -22,6 +22,9 @@ public class JettyForwardedRequestTest {
     private ApplicationContext untrustedContext;
     private JettyApplicationBootstrap trustedBootstrap;
     private JettyApplicationBootstrap untrustedBootstrap;
+    private ApplicationContext disabledContext;
+    private JettyApplicationBootstrap disabledBootstrap;
+    private String disabledBaseUrl;
     private String trustedBaseUrl;
     private String untrustedBaseUrl;
 
@@ -42,6 +45,14 @@ public class JettyForwardedRequestTest {
             "203\\.0\\.113\\.\\d{1,3}"
         );
         untrustedBootstrap.start();
+
+        int disabledPort = freePort();
+        disabledBaseUrl = "http://127.0.0.1:" + disabledPort;
+        disabledContext = newApplicationContext();
+        disabledBootstrap = newBootstrap(disabledContext, disabledPort, null);
+        disabledBootstrap.setForwardedEnable(false);
+        disabledBootstrap.setMinRequestDataRate(1);
+        disabledBootstrap.start();
     }
 
     @AfterClass
@@ -57,6 +68,12 @@ public class JettyForwardedRequestTest {
         }
         if (untrustedContext != null) {
             untrustedContext.destroy();
+        }
+        if (disabledBootstrap != null) {
+            disabledBootstrap.stop();
+        }
+        if (disabledContext != null) {
+            disabledContext.destroy();
         }
     }
 
@@ -80,6 +97,17 @@ public class JettyForwardedRequestTest {
         Assert.assertTrue(body.contains("127.0.0.1|http|127.0.0.1"), body);
         Assert.assertFalse(body.contains("1.2.3.4"), body);
         Assert.assertFalse(body.contains("example.com"), body);
+    }
+
+    @Test
+    public void forwardedHeadersDisabledTest() throws Exception {
+        // given
+        // when
+        String body = getInfo(disabledBaseUrl);
+
+        // then
+        Assert.assertTrue(body.contains("127.0.0.1|http|127.0.0.1"), body);
+        Assert.assertFalse(body.contains("1.2.3.4"), body);
     }
 
     private static String getInfo(String baseUrl) throws Exception {

@@ -55,6 +55,7 @@ public class TomcatRequestLimitTest {
         bootstrap.setMaxRequestParameterCount(5);
         bootstrap.setMaxRequestHeaderCount(20);
         bootstrap.setMaxCookieCount(3);
+        bootstrap.setRequestBodyIdleTimeout(0);
         bootstrap.setContextPath(multipartDir.toString());
         bootstrap.start();
     }

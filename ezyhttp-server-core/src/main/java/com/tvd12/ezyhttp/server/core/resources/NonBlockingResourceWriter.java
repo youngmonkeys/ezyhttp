@@ -87,6 +87,16 @@ public class NonBlockingResourceWriter
             return;
         }
         try {
+            if (doneListener != null) {
+                doneListener.accept(this);
+            }
+        } finally {
+            notifyCallback(exception);
+        }
+    }
+
+    private void notifyCallback(Exception exception) {
+        try {
             if (exception == null) {
                 callback.onResponse(Boolean.TRUE);
             } else {
@@ -94,10 +104,6 @@ public class NonBlockingResourceWriter
             }
         } catch (Throwable e) {
             logger.info("handle download result error", e);
-        } finally {
-            if (doneListener != null) {
-                doneListener.accept(this);
-            }
         }
     }
 }

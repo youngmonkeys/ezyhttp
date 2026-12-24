@@ -3,6 +3,7 @@ package com.tvd12.ezyhttp.server.core.test.request;
 import com.tvd12.ezyfox.security.EzyBase64;
 import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import com.tvd12.test.assertion.Asserts;
+import com.tvd12.test.reflect.FieldUtil;
 import org.testng.annotations.Test;
 
 import javax.crypto.Mac;
@@ -227,5 +228,18 @@ public class RedirectionAttributesCookieCodecTest {
             .encodeToString(
                 mac.doFinal(payload.getBytes(StandardCharsets.US_ASCII))
             );
+    }
+
+    @Test
+    public void signErrorTest() {
+        // given
+        RedirectionAttributesCookieCodec sut = new RedirectionAttributesCookieCodec("secret");
+        FieldUtil.setFieldValue(sut, "secretKey", new byte[0]);
+
+        // when
+        Throwable e = Asserts.assertThrows(() -> sut.encode(VALUE));
+
+        // then
+        Asserts.assertEqualsType(e, IllegalStateException.class);
     }
 }

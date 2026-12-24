@@ -204,6 +204,49 @@ public class NonBlockingResourceWriterTest {
         verify(callback, never()).onException(any(Exception.class));
     }
 
+    @Test
+    public void readZeroBytesThenContinueTest() {
+        // given
+        RecordingOutputStream outputStream = new RecordingOutputStream();
+        outputStream.readyTimes = Integer.MAX_VALUE;
+        RecordingCallback callback = new RecordingCallback();
+        java.io.InputStream inputStream = new java.io.InputStream() {
+            private int calls;
+
+            @Override
+            public int read() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) {
+                ++calls;
+                if (calls == 1) {
+                    return 0;
+                }
+                if (calls == 2) {
+                    b[off] = 'a';
+                    return 1;
+                }
+                return -1;
+            }
+        };
+        NonBlockingResourceWriter writer = new NonBlockingResourceWriter(
+            inputStream,
+            outputStream,
+            8,
+            callback,
+            null
+        );
+
+        // when
+        writer.onWritePossible();
+
+        // then
+        Asserts.assertEquals(outputStream.toUtf8(), "a");
+        Asserts.assertEquals(callback.result.get(), Boolean.TRUE);
+    }
+
     private NonBlockingResourceWriter newWriter(RecordingCallback callback) {
         return new NonBlockingResourceWriter(
             new ByteArrayInputStream(new byte[0]),

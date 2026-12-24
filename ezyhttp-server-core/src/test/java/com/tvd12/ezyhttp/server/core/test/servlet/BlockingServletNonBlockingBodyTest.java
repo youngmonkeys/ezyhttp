@@ -9,6 +9,7 @@ import com.tvd12.ezyhttp.server.core.interceptor.RequestInterceptor;
 import com.tvd12.ezyhttp.server.core.manager.ComponentManager;
 import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import com.tvd12.ezyhttp.server.core.request.RequestURI;
+import com.tvd12.ezyhttp.server.core.request.SimpleRequestArguments;
 import com.tvd12.ezyhttp.server.core.servlet.BlockingServlet;
 import com.tvd12.test.assertion.Asserts;
 import org.mockito.ArgumentCaptor;
@@ -258,6 +259,218 @@ public class BlockingServletNonBlockingBodyTest {
 
         sut.destroy();
         componentManager.destroy();
+    }
+
+    @Test
+    public void noRequestBodyTimeoutTest() throws Exception {
+        // given
+        ComponentManager componentManager = new ComponentManager();
+        componentManager.setRequestBodyTimeout(0);
+        EchoRequestHandler requestHandler = addHandler(componentManager);
+        BlockingServlet sut = new BlockingServlet(componentManager);
+        sut.init();
+
+        AsyncContext asyncContext = mock(AsyncContext.class);
+        HttpServletRequest request = newRequest(
+            BODY.length(),
+            ContentTypes.APPLICATION_JSON,
+            new ImmediateServletInputStream(BODY),
+            asyncContext
+        );
+        HttpServletResponse response = newResponse();
+
+        // when
+        sut.service(request, response);
+
+        // then
+        Asserts.assertEquals(requestHandler.body.get(), BODY);
+        verify(asyncContext, times(1)).complete();
+
+        sut.destroy();
+        componentManager.destroy();
+    }
+
+    @Test
+    public void asyncNotSupportedReadSyncTest() throws Exception {
+        // given
+        ComponentManager componentManager = new ComponentManager();
+        EchoRequestHandler requestHandler = addHandler(componentManager);
+        BlockingServlet sut = new BlockingServlet(componentManager);
+        sut.init();
+
+        HttpServletRequest request = newRequest(
+            BODY.length(),
+            ContentTypes.APPLICATION_JSON,
+            new BlockingServletInputStream(BODY),
+            mock(AsyncContext.class)
+        );
+        when(request.isAsyncSupported()).thenReturn(false);
+        HttpServletResponse response = newResponse();
+
+        // when
+        sut.service(request, response);
+
+        // then
+        Asserts.assertEquals(requestHandler.body.get(), BODY);
+        verify(request, never()).startAsync(any(), any());
+
+        sut.destroy();
+        componentManager.destroy();
+    }
+
+    @Test
+    public void readBodyErrorAfterResponseCommittedTest() throws Exception {
+        // given
+        ComponentManager componentManager = new ComponentManager();
+        EchoRequestHandler requestHandler = addHandler(componentManager);
+        BlockingServlet sut = new BlockingServlet(componentManager);
+        sut.init();
+
+        AsyncContext asyncContext = mock(AsyncContext.class);
+        HttpServletRequest request = newRequest(
+            BODY.length(),
+            ContentTypes.APPLICATION_JSON,
+            new FailedServletInputStream(new HttpRequestException(413, "too large")),
+            asyncContext
+        );
+        HttpServletResponse response = newResponse();
+        when(response.isCommitted()).thenReturn(true);
+
+        // when
+        sut.service(request, response);
+
+        // then
+        verify(response, never()).setStatus(413);
+        verify(asyncContext, times(1)).complete();
+        Asserts.assertEquals(requestHandler.calls.get(), 0);
+
+        sut.destroy();
+        componentManager.destroy();
+    }
+
+    @Test
+    public void getInputStreamErrorTest() throws Exception {
+        // given
+        ComponentManager componentManager = new ComponentManager();
+        EchoRequestHandler requestHandler = addHandler(componentManager);
+        BlockingServlet sut = new BlockingServlet(componentManager);
+        sut.init();
+
+        AsyncContext asyncContext = mock(AsyncContext.class);
+        HttpServletRequest request = newRequest(
+            BODY.length(),
+            ContentTypes.APPLICATION_JSON,
+            new ImmediateServletInputStream(BODY),
+            asyncContext
+        );
+        when(request.getInputStream()).thenThrow(new IOException("closed"));
+        HttpServletResponse response = newResponse();
+
+        // when
+        sut.service(request, response);
+
+        // then
+        verify(response, times(1)).setStatus(StatusCodes.INTERNAL_SERVER_ERROR);
+        verify(asyncContext, times(1)).complete();
+        Asserts.assertEquals(requestHandler.calls.get(), 0);
+
+        sut.destroy();
+        componentManager.destroy();
+    }
+
+    @Test
+    public void handlerErrorAfterBodyReadTest() throws Exception {
+        // given
+        ComponentManager componentManager = new ComponentManager();
+        componentManager.getRequestHandlerManager().addHandler(
+            new RequestURI(HttpMethod.POST, REQUEST_URI, false),
+            new FailedRequestHandler()
+        );
+        BlockingServlet sut = new BlockingServlet(componentManager);
+        sut.init();
+
+        AsyncContext asyncContext = mock(AsyncContext.class);
+        HttpServletRequest request = newRequest(
+            BODY.length(),
+            ContentTypes.APPLICATION_JSON,
+            new ImmediateServletInputStream(BODY),
+            asyncContext
+        );
+        HttpServletResponse response = newResponse();
+
+        // when
+        sut.service(request, response);
+
+        // then
+        verify(response, times(1)).setStatus(StatusCodes.INTERNAL_SERVER_ERROR);
+        verify(asyncContext, times(1)).complete();
+
+        sut.destroy();
+        componentManager.destroy();
+    }
+
+    @Test
+    public void isNonBlockingBodyReadableTest() throws Exception {
+        // given
+        ComponentManager componentManager = new ComponentManager();
+        ExposedBlockingServlet sut = new ExposedBlockingServlet(componentManager);
+        sut.init();
+        SimpleRequestArguments arguments = new SimpleRequestArguments();
+
+        // when
+        // then
+        Asserts.assertFalse(
+            sut.isReadable(
+                newRequest(10, ContentTypes.APPLICATION_JSON, null, null),
+                mock(RequestArguments.class)
+            )
+        );
+        Asserts.assertTrue(sut.isReadable(newRequest(10, null, null, null), arguments));
+        Asserts.assertTrue(sut.isReadable(newRequest(10, "text/plain", null, null), arguments));
+        Asserts.assertFalse(
+            sut.isReadable(
+                newRequest(10, "multipart/form-data; boundary=abc", null, null),
+                arguments
+            )
+        );
+        Asserts.assertFalse(
+            sut.isReadable(
+                newRequest(10, ContentTypes.APPLICATION_X_WWW_FORM_URLENCODED, null, null),
+                arguments
+            )
+        );
+        Asserts.assertFalse(
+            sut.isReadable(newRequest(-1, ContentTypes.APPLICATION_JSON, null, null), arguments)
+        );
+        HttpServletRequest gzipRequest = newRequest(-1, ContentTypes.APPLICATION_JSON, null, null);
+        when(gzipRequest.getHeader("Transfer-Encoding")).thenReturn("gzip");
+        Asserts.assertFalse(sut.isReadable(gzipRequest, arguments));
+        HttpServletRequest chunkedRequest =
+            newRequest(-1, ContentTypes.APPLICATION_JSON, null, null);
+        when(chunkedRequest.getHeader("Transfer-Encoding")).thenReturn("gzip, Chunked");
+        Asserts.assertTrue(sut.isReadable(chunkedRequest, arguments));
+
+        sut.destroy();
+        componentManager.destroy();
+    }
+
+    private static class ExposedBlockingServlet extends BlockingServlet {
+
+        ExposedBlockingServlet(ComponentManager componentManager) {
+            super(componentManager);
+        }
+
+        boolean isReadable(HttpServletRequest request, RequestArguments arguments) {
+            return isNonBlockingBodyReadable(request, arguments);
+        }
+    }
+
+    public static class FailedRequestHandler extends EchoRequestHandler {
+
+        @Override
+        public Object handle(RequestArguments arguments) throws Exception {
+            throw new IOException("handle failed");
+        }
     }
 
     private static EchoRequestHandler addHandler(ComponentManager componentManager) {

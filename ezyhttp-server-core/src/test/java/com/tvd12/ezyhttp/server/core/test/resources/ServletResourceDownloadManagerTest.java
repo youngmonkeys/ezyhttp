@@ -30,6 +30,7 @@ import org.testng.annotations.Test;
 import com.tvd12.ezyfox.bean.EzyPropertyFetcher;
 import com.tvd12.ezyfox.concurrent.callback.EzyResultCallback;
 import com.tvd12.ezyhttp.core.resources.ResourceDownloadManager;
+import com.tvd12.ezyhttp.server.core.resources.NonBlockingResourceWriter;
 import com.tvd12.ezyhttp.server.core.resources.ResourceResolvers;
 import com.tvd12.ezyhttp.server.core.resources.ServletResourceDownloadManager;
 import com.tvd12.test.assertion.Asserts;
@@ -263,6 +264,92 @@ public class ServletResourceDownloadManagerTest {
             ServletResourceDownloadManager.class
         );
         downloadManager.stop();
+    }
+
+    @Test
+    public void noWriteIdleTimeoutTest() throws Exception {
+        // given
+        ServletResourceDownloadManager sut = new ServletResourceDownloadManager(
+            100,
+            1,
+            1024,
+            true,
+            0
+        );
+        ServletOutputStream outputStream = mock(ServletOutputStream.class);
+        LatchCallback callback = new LatchCallback();
+
+        // when
+        sut.drainAsync(
+            new ByteArrayInputStream("hello".getBytes(StandardCharsets.UTF_8)),
+            outputStream,
+            callback
+        );
+
+        // then
+        verify(outputStream).setWriteListener(any(WriteListener.class));
+        Asserts.assertEquals(sut.getNonBlockingWriterCount(), 1);
+        sut.stop();
+    }
+
+    @Test
+    public void timeoutWriterErrorTest() {
+        // given
+        ExposedServletResourceDownloadManager sut =
+            new ExposedServletResourceDownloadManager();
+        FailedTimeoutWriter writer = new FailedTimeoutWriter();
+        sut.addWriter(writer);
+
+        // when
+        sut.timeoutIdleWriters();
+
+        // then
+        Asserts.assertEquals(writer.timeoutCalls, 1);
+        Asserts.assertEquals(sut.getNonBlockingWriterCount(), 1);
+        sut.stop();
+    }
+
+    private static class ExposedServletResourceDownloadManager
+        extends ServletResourceDownloadManager {
+
+        ExposedServletResourceDownloadManager() {
+            super(100, 1, 1024, true, 60000);
+        }
+
+        void addWriter(NonBlockingResourceWriter writer) {
+            writers.add(writer);
+        }
+
+        @Override
+        public void timeoutIdleWriters() {
+            super.timeoutIdleWriters();
+        }
+    }
+
+    private static class FailedTimeoutWriter extends NonBlockingResourceWriter {
+
+        private int timeoutCalls;
+
+        FailedTimeoutWriter() {
+            super(
+                new ByteArrayInputStream(new byte[0]),
+                mock(ServletOutputStream.class),
+                8,
+                new LatchCallback(),
+                null
+            );
+        }
+
+        @Override
+        public boolean isIdleTimeout(long currentTime, long idleTimeout) {
+            return true;
+        }
+
+        @Override
+        public void timeout(long idleTimeout) {
+            ++timeoutCalls;
+            throw new IllegalStateException("test");
+        }
     }
 
     private static class LatchCallback implements EzyResultCallback<Boolean> {
