@@ -59,6 +59,15 @@ public class TomcatApplicationBootstrap
     @EzyProperty("server.max_request_body_size")
     protected String maxRequestBodySize = "2MB";
 
+    @EzyProperty("server.request_body_timeout")
+    protected long requestBodyTimeout = 120 * 1000;
+
+    @EzyProperty("server.request_body_idle_timeout")
+    protected int requestBodyIdleTimeout = 30 * 1000;
+
+    @EzyProperty("server.min_request_data_rate")
+    protected long minRequestDataRate;
+
     @EzyProperty("server.max_request_header_size")
     protected String maxRequestHeaderSize = "32KB";
 
@@ -190,6 +199,13 @@ public class TomcatApplicationBootstrap
         connector.setProperty("maxThreads", String.valueOf(maxThreads));
         connector.setProperty("connectionTimeout", String.valueOf(idleTimeout));
         connector.setProperty("keepAliveTimeout", String.valueOf(idleTimeout));
+        if (requestBodyIdleTimeout > 0) {
+            connector.setProperty("disableUploadTimeout", "false");
+            connector.setProperty(
+                "connectionUploadTimeout",
+                String.valueOf(requestBodyIdleTimeout)
+            );
+        }
         connector.setProperty(
             "maxPostSize",
             String.valueOf(FileSizes.toByteSize(maxRequestBodySize))
@@ -252,7 +268,9 @@ public class TomcatApplicationBootstrap
         filterDef.setFilter(
             new RequestBodySizeLimitFilter(
                 FileSizes.toByteSize(maxRequestBodySize),
-                FileSizes.toByteSize(multipartMaxRequestSize)
+                FileSizes.toByteSize(multipartMaxRequestSize),
+                requestBodyTimeout,
+                minRequestDataRate
             )
         );
         context.addFilterDef(filterDef);

@@ -5,6 +5,7 @@ import com.tvd12.ezyfox.io.EzyCollections;
 import com.tvd12.ezyfox.io.EzyStrings;
 import com.tvd12.ezyfox.reflect.EzyClassTree;
 import com.tvd12.ezyhttp.core.codec.BodySerializer;
+import com.tvd12.ezyhttp.core.concurrent.HttpThreadFactory;
 import com.tvd12.ezyhttp.core.codec.DataConverters;
 import com.tvd12.ezyhttp.core.constant.ContentTypes;
 import com.tvd12.ezyhttp.core.constant.HttpMethod;
@@ -24,6 +25,7 @@ import com.tvd12.ezyhttp.server.core.manager.ExceptionHandlerManager;
 import com.tvd12.ezyhttp.server.core.manager.InterceptorManager;
 import com.tvd12.ezyhttp.server.core.manager.RequestHandlerManager;
 import com.tvd12.ezyhttp.server.core.manager.RequestURIManager;
+import com.tvd12.ezyhttp.server.core.request.BufferedBodyHttpServletRequest;
 import com.tvd12.ezyhttp.server.core.request.DeferredMultipartHttpServletRequest;
 import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import com.tvd12.ezyhttp.server.core.request.RequestArguments;
@@ -53,6 +55,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 
 import static com.tvd12.ezyhttp.server.core.request.DeferredMultipartHttpServletRequest.isMultipartRequest;
 
@@ -64,6 +68,9 @@ public class BlockingServlet extends HttpServlet {
     private boolean exposeManagementURIs;
     private boolean requireMultipartAccept;
     private int asyncDefaultTimeout;
+    private int requestBodyTimeout;
+    private boolean requestBodyNonBlockingRead;
+    protected transient ScheduledExecutorService requestBodyTimeoutScheduler;
     protected ViewContext viewContext;
     protected RedirectionAttributesCookieCodec redirectionAttributesCookieCodec;
     protected ObjectMapper objectMapper;
@@ -81,6 +88,8 @@ public class BlockingServlet extends HttpServlet {
     protected final Logger logger = LoggerFactory.getLogger(getClass());
 
     private static final String SET_COOKIE_HEADER = "Set-Cookie";
+    private static final String TRANSFER_ENCODING_HEADER = "Transfer-Encoding";
+    private static final String CHUNKED = "chunked";
     private static final String CONTENT_TYPE_OPTIONS_HEADER = "X-Content-Type-Options";
     private static final String NOSNIFF = "nosniff";
     private static final String TEXT_PLAIN_UTF8_CONTENT_TYPE = "text/plain; charset=UTF-8";
@@ -96,6 +105,11 @@ public class BlockingServlet extends HttpServlet {
         this.exposeManagementURIs = componentManager.isExposeManagementURIs();
         this.requireMultipartAccept = componentManager.isRequireMultipartAccept();
         this.asyncDefaultTimeout = componentManager.getAsyncDefaultTimeout();
+        this.requestBodyTimeout = componentManager.getRequestBodyTimeout();
+        this.requestBodyNonBlockingRead = componentManager.isRequestBodyNonBlockingRead();
+        if (requestBodyNonBlockingRead && requestBodyTimeout > 0) {
+            this.requestBodyTimeoutScheduler = newRequestBodyTimeoutScheduler();
+        }
         this.viewContext = componentManager.getViewContext();
         this.redirectionAttributesCookieCodec =
             componentManager.getRedirectionAttributesCookieCodec();
@@ -300,17 +314,11 @@ public class BlockingServlet extends HttpServlet {
                     }
                     asyncContext.addListener(newAsyncListener(arguments, requestHandler));
                     requestHandler.handle(arguments);
+                } else if (isNonBlockingBodyReadable(request, arguments)) {
+                    syncResponse = false;
+                    readBodyNonBlocking(method, arguments, requestHandler);
                 } else {
-                    Object responseData = requestHandler.handle(arguments);
-                    String responseContentType = requestHandler.getResponseContentType();
-                    if (responseContentType != null) {
-                        response.setContentType(responseContentType);
-                    }
-                    if (responseData != null) {
-                        handleResponseData(request, response, responseData);
-                    } else {
-                        response.setStatus(HttpServletResponse.SC_OK);
-                    }
+                    handleSyncRequest(request, response, arguments, requestHandler);
                 }
             } else {
                 handleError(method, request, response, HttpServletResponse.SC_NOT_ACCEPTABLE);
@@ -325,6 +333,147 @@ public class BlockingServlet extends HttpServlet {
                 arguments.release();
             }
         }
+    }
+
+    protected void handleSyncRequest(
+        HttpServletRequest request,
+        HttpServletResponse response,
+        RequestArguments arguments,
+        RequestHandler requestHandler
+    ) throws Exception {
+        Object responseData = requestHandler.handle(arguments);
+        String responseContentType = requestHandler.getResponseContentType();
+        if (responseContentType != null) {
+            response.setContentType(responseContentType);
+        }
+        if (responseData != null) {
+            handleResponseData(request, response, responseData);
+        } else {
+            response.setStatus(HttpServletResponse.SC_OK);
+        }
+    }
+
+    protected boolean isNonBlockingBodyReadable(
+        HttpServletRequest request,
+        RequestArguments arguments
+    ) {
+        if (!requestBodyNonBlockingRead
+            || !(arguments instanceof SimpleRequestArguments)
+            || !request.isAsyncSupported()
+            || !hasRequestBody(request)
+        ) {
+            return false;
+        }
+        String contentType = ContentTypes.getContentType(request.getContentType());
+        if (contentType == null) {
+            return true;
+        }
+        String trimmedContentType = contentType.trim();
+        return !ContentTypes.MULTIPART_FORM_DATA.equalsIgnoreCase(trimmedContentType)
+            && !ContentTypes.APPLICATION_X_WWW_FORM_URLENCODED.equalsIgnoreCase(
+                trimmedContentType
+            );
+    }
+
+    private static boolean hasRequestBody(HttpServletRequest request) {
+        long contentLength = request.getContentLengthLong();
+        if (contentLength > 0) {
+            return true;
+        }
+        if (contentLength == 0) {
+            return false;
+        }
+        String transferEncoding = request.getHeader(TRANSFER_ENCODING_HEADER);
+        return transferEncoding != null
+            && transferEncoding.toLowerCase(Locale.ROOT).contains(CHUNKED);
+    }
+
+    protected void readBodyNonBlocking(
+        HttpMethod method,
+        RequestArguments arguments,
+        RequestHandler requestHandler
+    ) throws IOException {
+        HttpServletRequest request = arguments.getRequest();
+        HttpServletResponse response = arguments.getResponse();
+        AsyncContext asyncContext = request.startAsync(request, response);
+        asyncContext.setTimeout(0);
+        asyncContext.addListener(newAsyncListener(arguments, requestHandler));
+        try {
+            new NonBlockingRequestBodyReader(
+                asyncContext,
+                request.getInputStream(),
+                requestBodyTimeout,
+                requestBodyTimeoutScheduler,
+                new NonBlockingRequestBodyReader.Callback() {
+                    @Override
+                    public void onBodyRead(byte[] body) {
+                        handleRequestWithBody(method, arguments, requestHandler, body);
+                    }
+
+                    @Override
+                    public void onBodyReadFailed(int statusCode, Throwable e) {
+                        logger.info(
+                            "read request body of uri: {} failed, status: {}",
+                            request.getRequestURI(),
+                            statusCode,
+                            e
+                        );
+                        if (!response.isCommitted()) {
+                            handleError(method, request, response, statusCode);
+                        }
+                    }
+                }
+            ).start();
+        } catch (Exception e) {
+            try {
+                handleException(method, arguments, e);
+            } finally {
+                asyncContext.complete();
+            }
+        }
+    }
+
+    protected void handleRequestWithBody(
+        HttpMethod method,
+        RequestArguments arguments,
+        RequestHandler requestHandler,
+        byte[] body
+    ) {
+        HttpServletRequest request = new BufferedBodyHttpServletRequest(
+            arguments.getRequest(),
+            body
+        );
+        ((SimpleRequestArguments) arguments).setRequest(request);
+        try {
+            handleSyncRequest(
+                request,
+                arguments.getResponse(),
+                arguments,
+                requestHandler
+            );
+        } catch (Exception e) {
+            handleException(method, arguments, e);
+        }
+    }
+
+    protected ScheduledExecutorService newRequestBodyTimeoutScheduler() {
+        ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(
+            1,
+            HttpThreadFactory.builder()
+                .poolName("request-body-timeout")
+                .daemon(true)
+                .build()
+        );
+        scheduler.setRemoveOnCancelPolicy(true);
+        return scheduler;
+    }
+
+    @Override
+    public void destroy() {
+        if (requestBodyTimeoutScheduler != null) {
+            requestBodyTimeoutScheduler.shutdownNow();
+        }
+        super.destroy();
     }
 
     protected boolean isAcceptableContentType(

@@ -372,6 +372,10 @@ public class ApplicationContextBuilder
         componentManager.setRequireMultipartAccept(isRequireMultipartAccept(beanContext));
         componentManager.setManagementPort(getManagementPort(beanContext));
         componentManager.setAsyncDefaultTimeout(getAsyncDefaultTimeout(beanContext));
+        componentManager.setRequestBodyTimeout(getRequestBodyTimeout(beanContext));
+        componentManager.setRequestBodyNonBlockingRead(
+            isRequestBodyNonBlockingRead(beanContext)
+        );
         componentManager.setRedirectionAttributesCookieCodec(
             newRedirectionAttributesCookieCodec(beanContext)
         );
@@ -401,6 +405,22 @@ public class ApplicationContextBuilder
 
     private int getAsyncDefaultTimeout(EzyBeanContext beanContext) {
         return beanContext.getProperty(ASYNC_DEFAULT_TIMEOUT, int.class, 0);
+    }
+
+    private int getRequestBodyTimeout(EzyBeanContext beanContext) {
+        return beanContext.getProperty(
+            SERVER_REQUEST_BODY_TIMEOUT,
+            int.class,
+            ComponentManager.DEFAULT_REQUEST_BODY_TIMEOUT
+        );
+    }
+
+    private boolean isRequestBodyNonBlockingRead(EzyBeanContext beanContext) {
+        return beanContext.getProperty(
+            SERVER_REQUEST_BODY_NON_BLOCKING_READ,
+            boolean.class,
+            true
+        );
     }
 
     private RedirectionAttributesCookieCodec newRedirectionAttributesCookieCodec(

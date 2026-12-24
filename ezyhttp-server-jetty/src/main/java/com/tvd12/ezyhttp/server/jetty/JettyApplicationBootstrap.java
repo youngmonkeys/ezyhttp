@@ -52,6 +52,12 @@ public class JettyApplicationBootstrap
     @EzyProperty("server.max_request_body_size")
     protected String maxRequestBodySize = "2MB";
 
+    @EzyProperty("server.request_body_timeout")
+    protected long requestBodyTimeout = 120 * 1000;
+
+    @EzyProperty("server.min_request_data_rate")
+    protected long minRequestDataRate;
+
     @EzyProperty("server.max_request_header_size")
     protected String maxRequestHeaderSize = "32KB";
 
@@ -192,6 +198,9 @@ public class JettyApplicationBootstrap
         httpConfig.setRequestHeaderSize(
             (int) FileSizes.toByteSize(maxRequestHeaderSize)
         );
+        if (minRequestDataRate > 0) {
+            httpConfig.setMinRequestDataRate(minRequestDataRate);
+        }
         return httpConfig;
     }
 
@@ -226,7 +235,8 @@ public class JettyApplicationBootstrap
         RequestBodySizeLimitHandler sizeLimitHandler =
             new RequestBodySizeLimitHandler(
                 FileSizes.toByteSize(maxRequestBodySize),
-                FileSizes.toByteSize(multipartMaxRequestSize)
+                FileSizes.toByteSize(multipartMaxRequestSize),
+                requestBodyTimeout
             );
         sizeLimitHandler.setHandler(handler);
         return sizeLimitHandler;
@@ -268,6 +278,7 @@ public class JettyApplicationBootstrap
     protected FilterHolder newCrossOriginFilter() {
         FilterHolder filter = new FilterHolder();
         filter.setName("cross-origin");
+        filter.setAsyncSupported(true);
         filter.setInitParameter(CrossOriginFilter.ALLOWED_ORIGINS_PARAM, allowedOrigins);
         filter.setInitParameter(
             CrossOriginFilter.ALLOWED_METHODS_PARAM,

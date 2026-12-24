@@ -13,7 +13,7 @@ import java.util.Base64;
 public class RedirectionAttributesCookieCodecTest {
 
     private static final String SECRET = "redirection-attributes-secret";
-    private static final String VALUE = "{\"error\":{\"message\":\"xin chào <b>\"}}";
+    private static final String VALUE = "{\"error\":{\"message\":\"xin ch\u00e0o <b>\"}}";
 
     @Test
     public void encodeDecodeTest() {

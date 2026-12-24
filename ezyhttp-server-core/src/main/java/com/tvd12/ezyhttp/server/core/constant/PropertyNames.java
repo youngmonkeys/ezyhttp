@@ -8,6 +8,9 @@ public final class PropertyNames {
     public static final String SERVER_PORT = "server.port";
     public static final String SERVER_REDIRECT_ATTRIBUTES_SECRET =
         "server.redirect_attributes.secret";
+    public static final String SERVER_REQUEST_BODY_TIMEOUT = "server.request_body_timeout";
+    public static final String SERVER_REQUEST_BODY_NON_BLOCKING_READ =
+        "server.request_body_non_blocking_read";
     public static final String SERVER_MULTIPART_REQUIRE_ACCEPT = "server.multipart.require_accept";
     public static final String MANAGEMENT_ENABLE = "management.enable";
     public static final String MANAGEMENT_PORT = "management.port";

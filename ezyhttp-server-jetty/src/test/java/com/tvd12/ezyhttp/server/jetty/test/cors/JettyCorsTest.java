@@ -160,6 +160,19 @@ public class JettyCorsTest {
         Asserts.assertFalse(methods.contains("CONNECT"));
     }
 
+    @Test
+    public void crossOriginFilterAsyncSupportedTest() {
+        // given
+        ExposedJettyApplicationBootstrap bootstrap =
+            new ExposedJettyApplicationBootstrap();
+
+        // when
+        FilterHolder filter = bootstrap.newCrossOriginFilter();
+
+        // then
+        Asserts.assertTrue(filter.isAsyncSupported());
+    }
+
     private static String initParameter(
         String allowedOrigins,
         Boolean allowCredentials,

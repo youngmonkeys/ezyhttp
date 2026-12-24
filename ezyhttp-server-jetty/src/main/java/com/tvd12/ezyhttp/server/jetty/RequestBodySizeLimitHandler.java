@@ -17,13 +17,23 @@ public class RequestBodySizeLimitHandler extends HandlerWrapper {
 
     private final long maxRequestBodySize;
     private final long maxMultipartRequestSize;
+    private final long requestBodyTimeout;
 
     public RequestBodySizeLimitHandler(
         long maxRequestBodySize,
         long maxMultipartRequestSize
     ) {
+        this(maxRequestBodySize, maxMultipartRequestSize, 0);
+    }
+
+    public RequestBodySizeLimitHandler(
+        long maxRequestBodySize,
+        long maxMultipartRequestSize,
+        long requestBodyTimeout
+    ) {
         this.maxRequestBodySize = maxRequestBodySize;
         this.maxMultipartRequestSize = maxMultipartRequestSize;
+        this.requestBodyTimeout = requestBodyTimeout;
     }
 
     @Override
@@ -36,9 +46,18 @@ public class RequestBodySizeLimitHandler extends HandlerWrapper {
         long limit = getRequestBodySizeLimit(request.getContentType());
         if (limit >= 0) {
             checkRequestBodySize(baseRequest.getContentLengthLong(), limit);
+        }
+        if (limit >= 0 || requestBodyTimeout > 0) {
             baseRequest
                 .getHttpInput()
-                .addInterceptor(new LimitInterceptor(limit));
+                .addInterceptor(
+                    new LimitInterceptor(
+                        limit < 0 ? Long.MAX_VALUE : limit,
+                        requestBodyTimeout > 0
+                            ? System.currentTimeMillis() + requestBodyTimeout
+                            : 0
+                    )
+                );
         }
         super.handle(target, baseRequest, request, response);
     }
@@ -64,15 +83,26 @@ public class RequestBodySizeLimitHandler extends HandlerWrapper {
     private static class LimitInterceptor implements HttpInput.Interceptor {
 
         private final long limit;
+        private final long deadline;
         private long read;
         private HttpInput.Content countedContent;
 
-        LimitInterceptor(long limit) {
+        LimitInterceptor(long limit, long deadline) {
             this.limit = limit;
+            this.deadline = deadline;
         }
 
         @Override
         public HttpInput.Content readFrom(HttpInput.Content content) {
+            if (deadline > 0
+                && content.hasContent()
+                && System.currentTimeMillis() > deadline
+            ) {
+                throw new HttpRequestException(
+                    HttpStatus.REQUEST_TIMEOUT_408,
+                    "Request body was not received in time"
+                );
+            }
             if (content != countedContent && content.hasContent()) {
                 countedContent = content;
                 read += content.remaining();

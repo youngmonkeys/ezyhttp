@@ -31,6 +31,10 @@ public final class ComponentManager implements EzyDestroyable {
     @Setter
     private int asyncDefaultTimeout;
     @Setter
+    private int requestBodyTimeout = DEFAULT_REQUEST_BODY_TIMEOUT;
+    @Setter
+    private boolean requestBodyNonBlockingRead = true;
+    @Setter
     private ViewContext viewContext;
     @Setter
     private RedirectionAttributesCookieCodec redirectionAttributesCookieCodec;
@@ -42,6 +46,8 @@ public final class ComponentManager implements EzyDestroyable {
     private final RequestHandlerManager requestHandlerManager;
     private final ExceptionHandlerManager exceptionHandlerManager;
     private final List<RequestResponseWatcher> requestResponseWatchers;
+
+    public static final int DEFAULT_REQUEST_BODY_TIMEOUT = 120 * 1000;
 
     public ComponentManager() {
         this.objectMapper = new ObjectMapperBuilder().build();
