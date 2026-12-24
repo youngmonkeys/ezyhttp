@@ -11,6 +11,7 @@ import com.tvd12.ezyhttp.server.graphql.query.GraphQLQueryDefinition;
 import com.tvd12.ezyhttp.server.graphql.scheme.GraphQLSchema;
 import com.tvd12.ezyhttp.server.graphql.scheme.GraphQLSchemaParser;
 import com.tvd12.test.assertion.Asserts;
+import com.tvd12.test.reflect.FieldUtil;
 import com.tvd12.test.reflect.MethodInvoker;
 import com.tvd12.test.util.RandomUtil;
 import org.testng.annotations.Test;
@@ -1885,5 +1886,102 @@ public class GraphQLSchemaParserTest {
         GraphQLQueryDefinition queryDefinition = schema.getQueryDefinitions().get(0);
         Asserts.assertEquals(queryDefinition.getName(), "me");
         Asserts.assertEquals(queryDefinition.getFields().get(0).getName(), "name");
+    }
+
+    @Test
+    public void createWithZeroLimitsShouldUseDefaultLimitsTest() {
+        // given
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        // when
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            objectMapper,
+            0,
+            0,
+            0
+        );
+
+        // then
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryLength"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_LENGTH
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryDepth"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEPTH
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryFields"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_FIELDS
+        );
+    }
+
+    @Test
+    public void createWithNegativeLimitsShouldUseDefaultLimitsTest() {
+        // given
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        // when
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            objectMapper,
+            -1,
+            -1,
+            -1
+        );
+
+        // then
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryLength"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_LENGTH
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryDepth"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEPTH
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryFields"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_FIELDS
+        );
+    }
+
+    @Test
+    public void createWithPositiveLimitsShouldUseGivenLimitsTest() {
+        // given
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        // when
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            objectMapper,
+            10,
+            3,
+            2
+        );
+
+        // then
+        Asserts.assertEquals(FieldUtil.getFieldValue(parser, "maxQueryLength"), 10);
+        Asserts.assertEquals(FieldUtil.getFieldValue(parser, "maxQueryDepth"), 3);
+        Asserts.assertEquals(FieldUtil.getFieldValue(parser, "maxQueryFields"), 2);
+    }
+
+    @Test
+    public void findCloseBraceIndexesWithUnmatchedCloseBraceTest() {
+        // given
+        GraphQLSchemaParser instance = new GraphQLSchemaParser(
+            new ObjectMapper()
+        );
+        String query = "}{a}}";
+
+        // when
+        int[] answer = MethodInvoker.create()
+            .object(instance)
+            .method("findCloseBraceIndexes")
+            .param(String.class, query)
+            .invoke(int[].class);
+
+        // then
+        Asserts.assertEquals(
+            Arrays.toString(answer),
+            Arrays.toString(new int[] {-1, 3, -1, -1, -1})
+        );
     }
 }
