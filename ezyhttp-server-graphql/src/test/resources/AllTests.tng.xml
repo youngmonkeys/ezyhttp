@@ -11,6 +11,7 @@
             <package name="com.tvd12.ezyhttp.server.graphql.test.exception" />
             <package name="com.tvd12.ezyhttp.server.graphql.test.fetcher" />
             <package name="com.tvd12.ezyhttp.server.graphql.test.interceptor" />
+            <package name="com.tvd12.ezyhttp.server.graphql.test.performance" />
             <package name="com.tvd12.ezyhttp.server.graphql.test.scheme" />
             <package name="com.tvd12.ezyhttp.server.graphql.test.util" />
         </packages>
