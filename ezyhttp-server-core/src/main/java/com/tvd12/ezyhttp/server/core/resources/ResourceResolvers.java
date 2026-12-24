@@ -45,7 +45,18 @@ public final class ResourceResolvers {
         int bufferSize = propertyFetcher
             .getProperty(RESOURCE_DOWNLOAD_BUFFER_SIZE, int.class,
                 ResourceDownloadManager.DEFAULT_BUFFER_SIZE);
-        return new ResourceDownloadManager(capacity, threadPoolSize, bufferSize);
+        boolean nonBlocking = propertyFetcher
+            .getProperty(RESOURCE_DOWNLOAD_NON_BLOCKING, boolean.class, true);
+        long writeIdleTimeout = propertyFetcher
+            .getProperty(RESOURCE_DOWNLOAD_WRITE_IDLE_TIMEOUT, long.class,
+                ServletResourceDownloadManager.DEFAULT_WRITE_IDLE_TIMEOUT);
+        return new ServletResourceDownloadManager(
+            capacity,
+            threadPoolSize,
+            bufferSize,
+            nonBlocking,
+            writeIdleTimeout
+        );
     }
 
     public static ResourceUploadManager createUploadManager(

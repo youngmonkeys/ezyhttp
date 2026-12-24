@@ -23,6 +23,9 @@ public final class PropertyNames {
     public static final String RESOURCE_DOWNLOAD_THREAD_POOL_SIZE =
         "resources.download.thread_pool_size";
     public static final String RESOURCE_DOWNLOAD_BUFFER_SIZE = "resources.download.buffer_size";
+    public static final String RESOURCE_DOWNLOAD_NON_BLOCKING = "resources.download.non_blocking";
+    public static final String RESOURCE_DOWNLOAD_WRITE_IDLE_TIMEOUT =
+        "resources.download.write_idle_timeout";
     public static final String RESOURCE_UPLOAD_ENABLE = "resources.upload.enable";
     public static final String RESOURCE_UPLOAD_CAPACITY = "resources.upload.capacity";
     public static final String RESOURCE_UPLOAD_THREAD_POOL_SIZE =
