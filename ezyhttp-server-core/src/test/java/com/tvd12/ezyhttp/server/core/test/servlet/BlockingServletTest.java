@@ -85,7 +85,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -158,7 +158,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -241,7 +241,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(MANAGEMENT_POR);
+        when(request.getLocalPort()).thenReturn(MANAGEMENT_POR);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -273,7 +273,7 @@ public class BlockingServletTest {
         // then
         verify(request, times(1)).getMethod();
         verify(request, times(1)).getRequestURI();
-        verify(request, times(1)).getServerPort();
+        verify(request, times(1)).getLocalPort();
 
         verify(response, times(1)).getContentType();
         verify(response, times(1)).getOutputStream();
@@ -308,7 +308,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
 
         HttpServletResponse response = mock(HttpServletResponse.class);
 
@@ -318,9 +318,46 @@ public class BlockingServletTest {
         // then
         verify(request, times(1)).getMethod();
         verify(request, times(1)).getRequestURI();
-        verify(request, times(1)).getServerPort();
+        verify(request, times(1)).getLocalPort();
 
         verify(response, times(1)).setStatus(StatusCodes.NOT_FOUND);
+
+        componentManager.destroy();
+    }
+
+    @Test
+    public void doGetToManagementWithHostHeaderManagementPortNotAllow() throws Exception {
+        // given
+        ComponentManager componentManager = new ComponentManager();
+        componentManager.setServerPort(PORT);
+        componentManager.setManagementPort(MANAGEMENT_POR);
+        RequestHandler requestHandler = mock(RequestHandler.class);
+        componentManager.getRequestHandlerManager().addHandler(
+            new RequestURI(HttpMethod.GET, "/management", true),
+            requestHandler
+        );
+
+        BlockingServlet sut = new BlockingServlet(componentManager);
+        sut.init();
+
+        String requestURI = "/management";
+
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
+        when(request.getRequestURI()).thenReturn(requestURI);
+        when(request.getServerPort()).thenReturn(MANAGEMENT_POR);
+        when(request.getLocalPort()).thenReturn(PORT);
+
+        HttpServletResponse response = mock(HttpServletResponse.class);
+
+        // when
+        sut.service(request, response);
+
+        // then
+        verify(request, times(1)).getLocalPort();
+        verify(request, never()).getServerPort();
+        verify(response, times(1)).setStatus(StatusCodes.NOT_FOUND);
+        verify(requestHandler, never()).handle(any());
 
         componentManager.destroy();
     }
@@ -344,7 +381,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(MANAGEMENT_POR);
+        when(request.getLocalPort()).thenReturn(MANAGEMENT_POR);
 
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
@@ -395,7 +432,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(MANAGEMENT_POR);
+        when(request.getLocalPort()).thenReturn(MANAGEMENT_POR);
 
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
@@ -442,7 +479,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
 
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(response.getContentType()).thenReturn(ContentTypes.APPLICATION_JSON);
@@ -496,7 +533,7 @@ public class BlockingServletTest {
 
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
 
         when(response.getContentType()).thenReturn(ContentTypes.APPLICATION_JSON);
 
@@ -529,7 +566,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
 
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(response.getContentType()).thenReturn(ContentTypes.APPLICATION_JSON);
@@ -586,7 +623,7 @@ public class BlockingServletTest {
 
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
 
         when(response.getContentType()).thenReturn(ContentTypes.APPLICATION_JSON);
 
@@ -637,7 +674,7 @@ public class BlockingServletTest {
 
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
 
         when(response.getContentType()).thenReturn(ContentTypes.APPLICATION_JSON);
 
@@ -693,7 +730,7 @@ public class BlockingServletTest {
 
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
 
         when(response.getContentType()).thenReturn(ContentTypes.APPLICATION_JSON);
         doThrow(
@@ -734,7 +771,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
 
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
@@ -789,7 +826,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -853,7 +890,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -919,7 +956,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -966,7 +1003,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1019,7 +1056,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1072,7 +1109,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1130,7 +1167,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1188,7 +1225,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1244,7 +1281,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1300,7 +1337,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1351,7 +1388,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.POST.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1422,7 +1459,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.PUT.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1481,7 +1518,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.PUT.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1540,7 +1577,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.PUT.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1610,7 +1647,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.DELETE.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1668,7 +1705,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.DELETE.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1724,7 +1761,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1891,7 +1928,7 @@ public class BlockingServletTest {
         // then
         Asserts.assertTrue(requestHandler.handledResponse instanceof NoBodyHttpServletResponse);
 
-        verify(request, times(1)).getServerPort();
+        verify(request, times(1)).getLocalPort();
 
         verify(response, times(1)).setStatus(StatusCodes.OK);
         verify(response, times(1)).addHeader("X-Total", "10");
@@ -1918,7 +1955,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.HEAD.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getParameterNames()).thenReturn(
             Collections.enumeration(Collections.singletonList("param"))
         );
@@ -1994,7 +2031,7 @@ public class BlockingServletTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.HEAD.toString());
         when(request.getRequestURI()).thenReturn(requestURI);
-        when(request.getServerPort()).thenReturn(port);
+        when(request.getLocalPort()).thenReturn(port);
         when(request.getCookies()).thenReturn(new Cookie[0]);
         return request;
     }

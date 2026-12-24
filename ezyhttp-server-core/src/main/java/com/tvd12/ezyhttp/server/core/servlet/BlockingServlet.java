@@ -248,7 +248,7 @@ public class BlockingServlet extends HttpServlet {
         boolean isManagementURI = requestURIManager.isManagementURI(method, matchedURI);
         if (isManagementURI
             && !exposeManagementURIs
-            && request.getServerPort() != managementPort
+            && request.getLocalPort() != managementPort
         ) {
             handleError(method, request, response, HttpServletResponse.SC_NOT_FOUND);
             logger.warn(

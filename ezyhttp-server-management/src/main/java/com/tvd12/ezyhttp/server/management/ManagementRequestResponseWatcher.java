@@ -23,7 +23,7 @@ public class ManagementRequestResponseWatcher implements RequestResponseWatcher 
         HttpMethod method,
         ServletRequest request
     ) {
-        if (request.getServerPort() != managementPort) {
+        if (request.getLocalPort() != managementPort) {
             SystemMonitor.getInstance().increaseRequestCount();
         }
     }
@@ -34,7 +34,7 @@ public class ManagementRequestResponseWatcher implements RequestResponseWatcher 
         ServletRequest request,
         ServletResponse response
     ) {
-        if (request.getServerPort() != managementPort) {
+        if (request.getLocalPort() != managementPort) {
             SystemMonitor.getInstance().increaseResponseCount();
         }
     }

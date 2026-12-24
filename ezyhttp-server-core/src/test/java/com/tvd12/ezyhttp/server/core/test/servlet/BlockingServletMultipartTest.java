@@ -157,7 +157,7 @@ public class BlockingServletMultipartTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.POST.toString());
         when(request.getRequestURI()).thenReturn(UPLOAD_URI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getContentType()).thenReturn(ContentTypes.APPLICATION_X_WWW_FORM_URLENCODED);
         when(request.getHeaderNames()).thenReturn(Collections.emptyEnumeration());
         when(request.getParameterNames()).thenReturn(
@@ -275,7 +275,7 @@ public class BlockingServletMultipartTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.POST.toString());
         when(request.getRequestURI()).thenReturn(UPLOAD_URI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getContentType()).thenReturn(ContentTypes.APPLICATION_X_WWW_FORM_URLENCODED);
         when(request.getHeaderNames()).thenReturn(Collections.emptyEnumeration());
         when(request.getParameterNames()).thenReturn(Collections.emptyEnumeration());
@@ -442,7 +442,7 @@ public class BlockingServletMultipartTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getMethod()).thenReturn(HttpMethod.POST.toString());
         when(request.getRequestURI()).thenReturn(UPLOAD_URI);
-        when(request.getServerPort()).thenReturn(PORT);
+        when(request.getLocalPort()).thenReturn(PORT);
         when(request.getHeaderNames()).thenReturn(Collections.emptyEnumeration());
 
         UploadRequestHandler handler = new UploadRequestHandler(ContentTypes.APPLICATION_JSON);
@@ -483,7 +483,7 @@ public class BlockingServletMultipartTest {
         HttpServletRequest container = mock(HttpServletRequest.class);
         when(container.getMethod()).thenReturn(method.toString());
         when(container.getRequestURI()).thenReturn(UPLOAD_URI);
-        when(container.getServerPort()).thenReturn(PORT);
+        when(container.getLocalPort()).thenReturn(PORT);
         when(container.getContentType()).thenReturn(contentType);
         when(container.getQueryString()).thenReturn(queryString);
         when(container.getHeaderNames()).thenReturn(Collections.emptyEnumeration());
