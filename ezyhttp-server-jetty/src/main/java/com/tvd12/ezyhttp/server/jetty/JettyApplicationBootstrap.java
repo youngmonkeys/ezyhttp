@@ -55,6 +55,9 @@ public class JettyApplicationBootstrap
     @EzyProperty("server.request_body_timeout")
     protected long requestBodyTimeout = 120 * 1000;
 
+    @EzyProperty("server.request_idle_timeout")
+    protected long requestIdleTimeout;
+
     @EzyProperty("server.min_request_data_rate")
     protected long minRequestDataRate;
 
@@ -200,6 +203,9 @@ public class JettyApplicationBootstrap
         );
         if (minRequestDataRate > 0) {
             httpConfig.setMinRequestDataRate(minRequestDataRate);
+        }
+        if (requestIdleTimeout > 0) {
+            httpConfig.setIdleTimeout(requestIdleTimeout);
         }
         return httpConfig;
     }
