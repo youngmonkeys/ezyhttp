@@ -1,5 +1,6 @@
 package com.tvd12.ezyhttp.server.jetty.test.download;
 
+import com.tvd12.ezyhttp.core.io.BytesRangeFileInputStream;
 import com.tvd12.ezyhttp.core.resources.ResourceDownloadManager;
 import com.tvd12.ezyhttp.server.core.ApplicationContext;
 import com.tvd12.ezyhttp.server.core.ApplicationContextBuilder;
@@ -136,6 +137,24 @@ public class JettyResourceDownloadTest {
     }
 
     @Test
+    public void openEndedRangeFromStartReturnsMaxChunkTest() throws Exception {
+        // given
+        int chunk = BytesRangeFileInputStream.MAX_CHUNK_LENGTH;
+
+        // when
+        RawResponse response = get("/download/video", "bytes=0-", 0);
+
+        // then
+        Assert.assertEquals(response.status, 206);
+        Assert.assertEquals(
+            response.header("content-range"),
+            "bytes 0-" + (chunk - 1) + "/" + VIDEO_SIZE
+        );
+        Assert.assertEquals(response.header("content-length"), String.valueOf(chunk));
+        assertBytes(response.body, Arrays.copyOfRange(video, 0, chunk));
+    }
+
+    @Test
     public void parallelDownloadsTest() throws Exception {
         // given
         ExecutorService executor = Executors.newFixedThreadPool(8);
@@ -167,7 +186,20 @@ public class JettyResourceDownloadTest {
         RawResponse first = get("/download/video", null, 50);
         long elapsed = System.currentTimeMillis() - startTime;
         int received = first.body.length;
-        RawResponse rest = get("/download/video", "bytes=" + received + "-", 0);
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        body.write(first.body);
+        int resumeRequests = 0;
+        while (body.size() < VIDEO_SIZE && resumeRequests < 10) {
+            RawResponse rest = get("/download/video", "bytes=" + body.size() + "-", 0);
+            Assert.assertEquals(rest.status, 206);
+            Assert.assertTrue(rest.complete, "rest headers: " + rest.headers);
+            Assert.assertTrue(
+                rest.body.length <= BytesRangeFileInputStream.MAX_CHUNK_LENGTH,
+                "rest length: " + rest.body.length
+            );
+            body.write(rest.body);
+            ++resumeRequests;
+        }
 
         // then
         Assert.assertEquals(first.status, 200);
@@ -175,8 +207,8 @@ public class JettyResourceDownloadTest {
         Assert.assertTrue(received > 0 && received < VIDEO_SIZE, "received: " + received);
         Assert.assertTrue(elapsed >= ASYNC_TIMEOUT, "elapsed: " + elapsed);
         Assert.assertTrue(elapsed < ASYNC_TIMEOUT + 10000, "elapsed: " + elapsed);
-        Assert.assertEquals(rest.status, 206);
-        assertBytes(concat(first.body, rest.body), video);
+        Assert.assertTrue(resumeRequests > 1, "resume requests: " + resumeRequests);
+        assertBytes(body.toByteArray(), video);
     }
 
     @Test
