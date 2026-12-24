@@ -8,7 +8,9 @@ import com.tvd12.ezyfox.reflect.EzyReflection;
 import com.tvd12.ezyhttp.core.resources.ResourceDownloadManager;
 import com.tvd12.ezyhttp.server.core.ApplicationContext;
 import com.tvd12.ezyhttp.server.core.ApplicationContextBuilder;
+import com.tvd12.ezyhttp.server.core.constant.PropertyNames;
 import com.tvd12.ezyhttp.server.core.manager.ComponentManager;
+import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import com.tvd12.ezyhttp.server.core.resources.ResourceResolver;
 import com.tvd12.ezyhttp.server.core.test.controller.NoAnnotationController;
 import com.tvd12.ezyhttp.server.core.test.event.EventService;
@@ -354,4 +356,37 @@ public class ApplicationContextBuilderTest {
     private static class InternalSingleton2 { }
 
     private static class InternalSingleton3 { }
+
+    @Test
+    public void redirectionAttributesSecretTest() {
+        // given
+        ApplicationContext configuredContext = new ApplicationContextBuilder()
+            .scan("com.tvd12.ezyhttp.server.core.test.event")
+            .addProperty(PropertyNames.SERVER_REDIRECT_ATTRIBUTES_SECRET, "my-secret")
+            .build();
+        ApplicationContext blankContext = new ApplicationContextBuilder()
+            .scan("com.tvd12.ezyhttp.server.core.test.event")
+            .addProperty(PropertyNames.SERVER_REDIRECT_ATTRIBUTES_SECRET, "   ")
+            .build();
+
+        // when
+        RedirectionAttributesCookieCodec configuredCodec = configuredContext
+            .getSingleton(ComponentManager.class)
+            .getRedirectionAttributesCookieCodec();
+        RedirectionAttributesCookieCodec blankCodec = blankContext
+            .getSingleton(ComponentManager.class)
+            .getRedirectionAttributesCookieCodec();
+
+        // then
+        Asserts.assertTrue(configuredCodec != RedirectionAttributesCookieCodec.getDefault());
+        Asserts.assertEquals(
+            new RedirectionAttributesCookieCodec("my-secret").decode(
+                configuredCodec.encode("{}")
+            ),
+            "{}"
+        );
+        Asserts.assertTrue(blankCodec == RedirectionAttributesCookieCodec.getDefault());
+        configuredContext.destroy();
+        blankContext.destroy();
+    }
 }

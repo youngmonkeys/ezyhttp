@@ -229,6 +229,19 @@ public class RequestBodySizeLimitHandlerTest {
         Asserts.assertEquals(((HttpRequestException) error).getCode(), PAYLOAD_TOO_LARGE);
     }
 
+    @Test
+    public void requestBodyTimeoutAddsWatcherTest() throws Exception {
+        Fixture disabledLimits = new Fixture(-1, -1, JSON, HUGE, 1000);
+        Fixture enabledLimit = new Fixture(1024, 16 * 1024, JSON, 10, 1000);
+
+        disabledLimits.handle();
+        enabledLimit.handle();
+
+        disabledLimits.verifyPassedAndWatched();
+        enabledLimit.verifyPassedAndWatched();
+        disabledLimits.watcher().readFrom(content(2048));
+    }
+
     private static class Fixture {
 
         private final RequestBodySizeLimitHandler sut;
@@ -243,10 +256,32 @@ public class RequestBodySizeLimitHandlerTest {
             String contentType,
             long contentLength
         ) {
-            sut = new RequestBodySizeLimitHandler(
+            this(
                 maxRequestBodySize,
-                maxMultipartRequestSize
+                maxMultipartRequestSize,
+                contentType,
+                contentLength,
+                0
             );
+        }
+
+        Fixture(
+            long maxRequestBodySize,
+            long maxMultipartRequestSize,
+            String contentType,
+            long contentLength,
+            long requestBodyTimeout
+        ) {
+            sut = requestBodyTimeout > 0
+                ? new RequestBodySizeLimitHandler(
+                    maxRequestBodySize,
+                    maxMultipartRequestSize,
+                    requestBodyTimeout
+                )
+                : new RequestBodySizeLimitHandler(
+                    maxRequestBodySize,
+                    maxMultipartRequestSize
+                );
             next = mock(Handler.class);
             sut.setHandler(next);
             httpInput = mock(HttpInput.class);

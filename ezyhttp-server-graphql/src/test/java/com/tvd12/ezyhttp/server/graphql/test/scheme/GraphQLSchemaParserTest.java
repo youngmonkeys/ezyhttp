@@ -11,6 +11,7 @@ import com.tvd12.ezyhttp.server.graphql.query.GraphQLQueryDefinition;
 import com.tvd12.ezyhttp.server.graphql.scheme.GraphQLSchema;
 import com.tvd12.ezyhttp.server.graphql.scheme.GraphQLSchemaParser;
 import com.tvd12.test.assertion.Asserts;
+import com.tvd12.test.reflect.FieldUtil;
 import com.tvd12.test.reflect.MethodInvoker;
 import com.tvd12.test.util.RandomUtil;
 import org.testng.annotations.Test;
@@ -1699,5 +1700,451 @@ public class GraphQLSchemaParserTest {
         Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
         List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
         Asserts.assertEquals(errors.get(0).getMessage(), "unknown operation named: GetMe");
+    }
+
+    @Test
+    public void parseQueryExceedMaxLengthTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper(),
+            10,
+            20,
+            100
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            parser.parseQuery("{me{id name friends}}", Collections.emptyMap())
+        );
+
+        // then
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+        List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+        Asserts.assertEquals(errors.get(0).getMessage(), "query length exceeds the limit: 10");
+    }
+
+    @Test
+    public void parseQueryWithOperationNameExceedMaxLengthTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper(),
+            10,
+            20,
+            100
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            parser.parseQuery("query GetMe {me{id}}", "GetMe", Collections.emptyMap())
+        );
+
+        // then
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+    }
+
+    @Test
+    public void parseQueryExceedMaxDepthTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper(),
+            1000,
+            3,
+            100
+        );
+
+        // when
+        GraphQLSchema schema = parser.parseQuery("{me{a{b}}}", Collections.emptyMap());
+        Throwable e = Asserts.assertThrows(() ->
+            parser.parseQuery("{me{a{b{c}}}}", Collections.emptyMap())
+        );
+
+        // then
+        Asserts.assertEquals(schema.getQueryDefinitions().size(), 1);
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+        List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+        Asserts.assertEquals(errors.get(0).getMessage(), "query depth exceeds the limit: 3");
+    }
+
+    @Test
+    public void parseDeeplyNestedQueryWithDefaultLimitsTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper()
+        );
+        int depth = 20_000;
+        StringBuilder builder = new StringBuilder("{");
+        for (int i = 0; i < depth; ++i) {
+            builder.append("a{");
+        }
+        for (int i = 0; i < depth; ++i) {
+            builder.append('}');
+        }
+        builder.append('}');
+        String query = builder.toString();
+
+        // when
+        long startTime = System.currentTimeMillis();
+        Throwable e = Asserts.assertThrows(() ->
+            parser.parseQuery(query, Collections.emptyMap())
+        );
+        long elapsedTime = System.currentTimeMillis() - startTime;
+
+        // then
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+        List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+        Asserts.assertEquals(
+            errors.get(0).getMessage(),
+            "query depth exceeds the limit: " + GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEPTH
+        );
+        Asserts.assertTrue(elapsedTime < 1000);
+    }
+
+    @Test
+    public void parseQueryExceedMaxFieldsTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper(),
+            1000,
+            20,
+            2
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            parser.parseQuery("{me{a b c}}", Collections.emptyMap())
+        );
+
+        // then
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+        List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+        Asserts.assertEquals(errors.get(0).getMessage(), "number of query fields exceeds the limit: 2");
+    }
+
+    @Test
+    public void parseQueryWithLongFieldNameTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper()
+        );
+        StringBuilder nameBuilder = new StringBuilder();
+        for (int i = 0; i < 300; ++i) {
+            nameBuilder.append('a');
+        }
+        String fieldName = nameBuilder.toString();
+
+        // when
+        GraphQLSchema schema = parser.parseQuery(
+            "{me{" + fieldName + "}}",
+            Collections.emptyMap()
+        );
+
+        // then
+        Asserts.assertEquals(
+            schema.getQueryDefinitions().get(0).getFields().get(0).getName(),
+            fieldName
+        );
+    }
+
+    @Test
+    public void parseQueryWithRepeatedOperationNameTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper()
+        );
+        StringBuilder builder = new StringBuilder("query");
+        for (int i = 0; i < 45_000; ++i) {
+            builder.append(" a");
+        }
+        String query = builder.toString();
+
+        // when
+        long startTime = System.currentTimeMillis();
+        Throwable e = Asserts.assertThrows(() ->
+            parser.parseQuery(query, "a", Collections.emptyMap())
+        );
+        long elapsedTime = System.currentTimeMillis() - startTime;
+
+        // then
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+        List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+        Asserts.assertEquals(errors.get(0).getMessage(), "unknown operation named: a");
+        Asserts.assertTrue(elapsedTime < 1000);
+    }
+
+    @Test
+    public void parseQueryWithOperationNameInsideUnclosedBraceTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper()
+        );
+        String query = "query A {me{id} query B {me{name}}";
+
+        // when
+        GraphQLSchema schema = parser.parseQuery(query, "B", Collections.emptyMap());
+
+        // then
+        GraphQLQueryDefinition queryDefinition = schema.getQueryDefinitions().get(0);
+        Asserts.assertEquals(queryDefinition.getName(), "me");
+        Asserts.assertEquals(queryDefinition.getFields().get(0).getName(), "name");
+    }
+
+    @Test
+    public void parseQueryDefinitionsOverLimitTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper(),
+            0,
+            0,
+            0,
+            3
+        );
+        String[] queries = {
+            "{a}{b}{c}{d}",
+            "{a b c d}",
+            "{a{id}}{b{id}}{c{id}}{d{id}}"
+        };
+
+        for (String query : queries) {
+            // when
+            Throwable e = Asserts.assertThrows(() ->
+                parser.parseQuery(query, Collections.emptyMap())
+            );
+
+            // then
+            Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+            List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+            Asserts.assertEquals(
+                errors.get(0).getMessage(),
+                "number of queries exceeds the limit: 3"
+            );
+        }
+    }
+
+    @Test
+    public void parseQueryDefinitionsAtLimitTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper()
+        );
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEFINITIONS; ++i) {
+            builder.append("{q").append(i).append("{id}}");
+        }
+
+        // when
+        GraphQLSchema schema = parser.parseQuery(
+            builder.toString(),
+            Collections.emptyMap()
+        );
+
+        // then
+        Asserts.assertEquals(
+            schema.getQueryDefinitions().size(),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEFINITIONS
+        );
+    }
+
+    @Test
+    public void parseManyQueryDefinitionsWithDefaultLimitsTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper()
+        );
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < 20_000; ++i) {
+            builder.append("{me}");
+        }
+        String query = builder.toString();
+
+        // when
+        long startTime = System.currentTimeMillis();
+        Throwable e = Asserts.assertThrows(() ->
+            parser.parseQuery(query, Collections.emptyMap())
+        );
+        long elapsedTime = System.currentTimeMillis() - startTime;
+
+        // then
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+        List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+        Asserts.assertEquals(
+            errors.get(0).getMessage(),
+            "number of queries exceeds the limit: " +
+                GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEFINITIONS
+        );
+        Asserts.assertTrue(elapsedTime < 1000);
+    }
+
+    @Test
+    public void parseNamedOperationQueryDefinitionsOverLimitTest() {
+        // given
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            new ObjectMapper(),
+            0,
+            0,
+            0,
+            2
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            parser.parseQuery(
+                "query GetAll{x{id} y{id} z{id}}",
+                "GetAll",
+                Collections.emptyMap()
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+        List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+        Asserts.assertEquals(
+            errors.get(0).getMessage(),
+            "number of queries exceeds the limit: 2"
+        );
+    }
+
+    @Test
+    public void createWithMaxQueryDefinitionsTest() {
+        // given
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        // when
+        GraphQLSchemaParser defaultParser = new GraphQLSchemaParser(objectMapper);
+        GraphQLSchemaParser zeroParser = new GraphQLSchemaParser(
+            objectMapper,
+            0,
+            0,
+            0,
+            0
+        );
+        GraphQLSchemaParser negativeParser = new GraphQLSchemaParser(
+            objectMapper,
+            0,
+            0,
+            0,
+            -1
+        );
+        GraphQLSchemaParser positiveParser = new GraphQLSchemaParser(
+            objectMapper,
+            0,
+            0,
+            0,
+            5
+        );
+
+        // then
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(defaultParser, "maxQueryDefinitions"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEFINITIONS
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(zeroParser, "maxQueryDefinitions"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEFINITIONS
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(negativeParser, "maxQueryDefinitions"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEFINITIONS
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(positiveParser, "maxQueryDefinitions"),
+            5
+        );
+    }
+
+    @Test
+    public void createWithZeroLimitsShouldUseDefaultLimitsTest() {
+        // given
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        // when
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            objectMapper,
+            0,
+            0,
+            0
+        );
+
+        // then
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryLength"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_LENGTH
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryDepth"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEPTH
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryFields"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_FIELDS
+        );
+    }
+
+    @Test
+    public void createWithNegativeLimitsShouldUseDefaultLimitsTest() {
+        // given
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        // when
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            objectMapper,
+            -1,
+            -1,
+            -1
+        );
+
+        // then
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryLength"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_LENGTH
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryDepth"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_DEPTH
+        );
+        Asserts.assertEquals(
+            FieldUtil.getFieldValue(parser, "maxQueryFields"),
+            GraphQLSchemaParser.DEFAULT_MAX_QUERY_FIELDS
+        );
+    }
+
+    @Test
+    public void createWithPositiveLimitsShouldUseGivenLimitsTest() {
+        // given
+        ObjectMapper objectMapper = new ObjectMapper();
+
+        // when
+        GraphQLSchemaParser parser = new GraphQLSchemaParser(
+            objectMapper,
+            10,
+            3,
+            2
+        );
+
+        // then
+        Asserts.assertEquals(FieldUtil.getFieldValue(parser, "maxQueryLength"), 10);
+        Asserts.assertEquals(FieldUtil.getFieldValue(parser, "maxQueryDepth"), 3);
+        Asserts.assertEquals(FieldUtil.getFieldValue(parser, "maxQueryFields"), 2);
+    }
+
+    @Test
+    public void findCloseBraceIndexesWithUnmatchedCloseBraceTest() {
+        // given
+        GraphQLSchemaParser instance = new GraphQLSchemaParser(
+            new ObjectMapper()
+        );
+        String query = "}{a}}";
+
+        // when
+        int[] answer = MethodInvoker.create()
+            .object(instance)
+            .method("findCloseBraceIndexes")
+            .param(String.class, query)
+            .invoke(int[].class);
+
+        // then
+        Asserts.assertEquals(
+            Arrays.toString(answer),
+            Arrays.toString(new int[] {-1, 3, -1, -1, -1})
+        );
     }
 }

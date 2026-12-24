@@ -61,6 +61,15 @@ public final class HttpCall {
         String fileField,
         byte[] fileContent
     ) {
+        return multipart(fields, fileField, "avatar.png", fileContent);
+    }
+
+    public static byte[] multipart(
+        Map<String, String> fields,
+        String fileField,
+        String fileName,
+        byte[] fileContent
+    ) {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         for (Map.Entry<String, String> field : fields.entrySet()) {
             write(body, "--" + BOUNDARY + "\r\n");
@@ -74,7 +83,7 @@ public final class HttpCall {
         write(
             body,
             "Content-Disposition: form-data; name=\"" + fileField +
-                "\"; filename=\"avatar.png\"\r\n"
+                "\"; filename=\"" + fileName + "\"\r\n"
         );
         write(body, "Content-Type: application/octet-stream\r\n\r\n");
         body.write(fileContent, 0, fileContent.length);

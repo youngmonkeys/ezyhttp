@@ -52,6 +52,15 @@ public class JettyApplicationBootstrap
     @EzyProperty("server.max_request_body_size")
     protected String maxRequestBodySize = "2MB";
 
+    @EzyProperty("server.request_body_timeout")
+    protected long requestBodyTimeout = 120 * 1000;
+
+    @EzyProperty("server.request_idle_timeout")
+    protected long requestIdleTimeout;
+
+    @EzyProperty("server.min_request_data_rate")
+    protected long minRequestDataRate;
+
     @EzyProperty("server.max_request_header_size")
     protected String maxRequestHeaderSize = "32KB";
 
@@ -92,11 +101,20 @@ public class JettyApplicationBootstrap
     @EzyProperty("server.compression.excluded_mime_types")
     protected String[] compressionExcludedMimeTypes;
 
+    @EzyProperty("server.forwarded.enable")
+    protected boolean forwardedEnable = true;
+
+    @EzyProperty("server.forwarded.trusted_proxies")
+    protected String forwardedTrustedProxies;
+
     @EzyProperty("cors.enable")
     protected boolean corsEnable;
 
     @EzyProperty("cors.allowed_origins")
     protected String allowedOrigins = "*";
+
+    @EzyProperty("cors.allow_credentials")
+    protected Boolean corsAllowCredentials;
 
     @EzyProperty("cors.allowed_headers")
     protected String allowedHeaders = "*";
@@ -115,6 +133,9 @@ public class JettyApplicationBootstrap
 
     @Setter(AccessLevel.NONE)
     protected Server server;
+
+    private static final String CORS_ALLOWED_METHODS =
+        "GET,HEAD,POST,PUT,DELETE,PATCH,OPTIONS";
 
     @Override
     public void start() throws Exception {
@@ -148,7 +169,13 @@ public class JettyApplicationBootstrap
 
     private List<Connector> createConnectors() {
         HttpConfiguration httpConfig = newHttpConfiguration();
-        httpConfig.addCustomizer(new ForwardedRequestCustomizer());
+        if (forwardedEnable) {
+            httpConfig.addCustomizer(
+                new TrustedProxyForwardedRequestCustomizer(
+                    forwardedTrustedProxies
+                )
+            );
+        }
         ServerConnector connector = new ServerConnector(
             server,
             new HttpConnectionFactory(httpConfig)
@@ -174,6 +201,12 @@ public class JettyApplicationBootstrap
         httpConfig.setRequestHeaderSize(
             (int) FileSizes.toByteSize(maxRequestHeaderSize)
         );
+        if (minRequestDataRate > 0) {
+            httpConfig.setMinRequestDataRate(minRequestDataRate);
+        }
+        if (requestIdleTimeout > 0) {
+            httpConfig.setIdleTimeout(requestIdleTimeout);
+        }
         return httpConfig;
     }
 
@@ -208,7 +241,8 @@ public class JettyApplicationBootstrap
         RequestBodySizeLimitHandler sizeLimitHandler =
             new RequestBodySizeLimitHandler(
                 FileSizes.toByteSize(maxRequestBodySize),
-                FileSizes.toByteSize(multipartMaxRequestSize)
+                FileSizes.toByteSize(multipartMaxRequestSize),
+                requestBodyTimeout
             );
         sizeLimitHandler.setHandler(handler);
         return sizeLimitHandler;
@@ -250,27 +284,46 @@ public class JettyApplicationBootstrap
     protected FilterHolder newCrossOriginFilter() {
         FilterHolder filter = new FilterHolder();
         filter.setName("cross-origin");
+        filter.setAsyncSupported(true);
         filter.setInitParameter(CrossOriginFilter.ALLOWED_ORIGINS_PARAM, allowedOrigins);
         filter.setInitParameter(
             CrossOriginFilter.ALLOWED_METHODS_PARAM,
-            "GET,HEAD,POST,PUT,DELETE,CONNECT,TRACE,PATCH,OPTIONS"
+            CORS_ALLOWED_METHODS
         );
         filter.setInitParameter(CrossOriginFilter.ALLOWED_HEADERS_PARAM, allowedHeaders);
         filter.setInitParameter(
-            CrossOriginFilter.ACCESS_CONTROL_ALLOW_ORIGIN_HEADER,
-            allowedOrigins
-        );
-        filter.setInitParameter(
-            CrossOriginFilter.ACCESS_CONTROL_ALLOW_METHODS_HEADER,
-            "GET,HEAD,POST,PUT,DELETE,CONNECT,TRACE,PATCH,OPTIONS"
-        );
-        filter.setInitParameter(
-            CrossOriginFilter.ACCESS_CONTROL_ALLOW_HEADERS_HEADER,
-            allowedHeaders
+            CrossOriginFilter.ALLOW_CREDENTIALS_PARAM,
+            String.valueOf(isCorsAllowCredentials())
         );
         CrossOriginFilter corsFilter = new CrossOriginFilter();
         filter.setFilter(corsFilter);
         return filter;
+    }
+
+    protected boolean isCorsAllowCredentials() {
+        boolean anyOriginAllowed = isAnyCorsOriginAllowed();
+        if (corsAllowCredentials == null) {
+            return !anyOriginAllowed;
+        }
+        if (corsAllowCredentials && anyOriginAllowed) {
+            logger.warn(
+                "cors.allow_credentials = true with cors.allowed_origins = *, " +
+                    "any website can send credentialed requests and read the responses"
+            );
+        }
+        return corsAllowCredentials;
+    }
+
+    private boolean isAnyCorsOriginAllowed() {
+        if (allowedOrigins == null) {
+            return true;
+        }
+        for (String origin : allowedOrigins.split(",")) {
+            if ("*".equals(origin.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

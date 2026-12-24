@@ -22,12 +22,17 @@ public class ResourceDownloadManagerConfiguration implements
 
     private EzyBeanContext context;
 
+    private static final String DOWNLOAD_MANAGER_BEAN_NAME = "resourceDownloadManager";
+
     @Override
     public void config() {
         if (resourcesEnable) {
             context
                 .getSingletonFactory()
-                .addSingleton(createDownloadManager(context));
+                .addSingleton(
+                    DOWNLOAD_MANAGER_BEAN_NAME,
+                    createDownloadManager(context)
+                );
         }
     }
 }

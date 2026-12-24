@@ -297,6 +297,89 @@ public class RequestBodySizeLimitFilterTest {
         Asserts.assertEquals(((HttpRequestException) error).getCode(), PAYLOAD_TOO_LARGE);
     }
 
+    @Test
+    public void disabledLimitWithTimeoutStillWatchedTest() throws Exception {
+        HttpServletRequest timeoutRequest = newJsonRequest(new byte[2048]);
+        HttpServletRequest rateRequest = newJsonRequest(new byte[2048]);
+        HttpServletRequest plainRequest = newJsonRequest(new byte[2048]);
+        FilterChain timeoutChain = mock(FilterChain.class);
+        FilterChain rateChain = mock(FilterChain.class);
+        FilterChain plainChain = mock(FilterChain.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+
+        new RequestBodySizeLimitFilter(-1, -1, 60000, 0)
+            .doFilter(timeoutRequest, response, timeoutChain);
+        new RequestBodySizeLimitFilter(-1, -1, 0, 1)
+            .doFilter(rateRequest, response, rateChain);
+        new RequestBodySizeLimitFilter(-1, -1, 0, 0)
+            .doFilter(plainRequest, response, plainChain);
+
+        HttpServletRequest passedTimeoutRequest = passed(timeoutChain, response);
+        Asserts.assertTrue(passedTimeoutRequest != timeoutRequest);
+        Asserts.assertEquals(readAll(passedTimeoutRequest.getInputStream()).length, 2048);
+        HttpServletRequest passedRateRequest = passed(rateChain, response);
+        Asserts.assertTrue(passedRateRequest != rateRequest);
+        Asserts.assertEquals(readAll(passedRateRequest.getInputStream()).length, 2048);
+        Asserts.assertTrue(passed(plainChain, response) == plainRequest);
+    }
+
+    @Test
+    public void requestBodyTimeoutTest() throws Exception {
+        HttpServletRequest request = newJsonRequest(new byte[16]);
+        FilterChain chain = mock(FilterChain.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        new RequestBodySizeLimitFilter(1024, 1024, 1, 0)
+            .doFilter(request, response, chain);
+        ServletInputStream inputStream = passed(chain, response).getInputStream();
+        Thread.sleep(20);
+
+        Throwable e = Asserts.assertThrows(inputStream::read);
+
+        Asserts.assertEqualsType(e, HttpRequestException.class);
+        Asserts.assertEquals(((HttpRequestException) e).getCode(), 408);
+    }
+
+    @Test
+    public void minRequestDataRateTest() throws Exception {
+        HttpServletRequest slowRequest = newJsonRequest(new byte[64]);
+        HttpServletRequest fastRequest = newJsonRequest(new byte[4096]);
+        FilterChain slowChain = mock(FilterChain.class);
+        FilterChain fastChain = mock(FilterChain.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        new RequestBodySizeLimitFilter(-1, -1, 0, 1000)
+            .doFilter(slowRequest, response, slowChain);
+        new RequestBodySizeLimitFilter(-1, -1, 0, 1)
+            .doFilter(fastRequest, response, fastChain);
+        ServletInputStream slowInputStream = passed(slowChain, response).getInputStream();
+        ServletInputStream fastInputStream = passed(fastChain, response).getInputStream();
+
+        Asserts.assertTrue(slowInputStream.read(new byte[8], 0, 8) == 8);
+        Thread.sleep(1100);
+        Throwable e = Asserts.assertThrows(() -> slowInputStream.read(new byte[8], 0, 8));
+        byte[] fastBody = readAll(fastInputStream);
+
+        Asserts.assertEqualsType(e, HttpRequestException.class);
+        Asserts.assertEquals(((HttpRequestException) e).getCode(), 408);
+        Asserts.assertEquals(fastBody.length, 4096);
+    }
+
+    private static HttpServletRequest newJsonRequest(byte[] body) throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getContentType()).thenReturn(JSON);
+        when(request.getContentLengthLong()).thenReturn(UNKNOWN_LENGTH);
+        when(request.getInputStream()).thenReturn(new BytesServletInputStream(body));
+        return request;
+    }
+
+    private static HttpServletRequest passed(
+        FilterChain chain,
+        HttpServletResponse response
+    ) throws Exception {
+        ArgumentCaptor<ServletRequest> captor = ArgumentCaptor.forClass(ServletRequest.class);
+        verify(chain, times(1)).doFilter(captor.capture(), eq(response));
+        return (HttpServletRequest) captor.getValue();
+    }
+
     private static class Fixture {
 
         private final RequestBodySizeLimitFilter sut;

@@ -25,7 +25,7 @@ public class ManagementRequestResponseWatcherTest {
         sut.setManagementPort(18081);
 
         ServletRequest request = mock(ServletRequest.class);
-        when(request.getServerPort()).thenReturn(8080);
+        when(request.getLocalPort()).thenReturn(8080);
 
         SystemMonitor monitor = SystemMonitor.getInstance();
         long before = monitor.getRequestCount();
@@ -37,7 +37,7 @@ public class ManagementRequestResponseWatcherTest {
         Asserts.assertTrue(monitor.getRequestCount() >= before + 1);
         Asserts.assertTrue(monitor.getRequestPerSecond() >= 1);
 
-        verify(request, times(1)).getServerPort();
+        verify(request, times(1)).getLocalPort();
         verifyNoMoreInteractions(request);
     }
 
@@ -48,7 +48,7 @@ public class ManagementRequestResponseWatcherTest {
         sut.setManagementPort(18081);
 
         ServletRequest request = mock(ServletRequest.class);
-        when(request.getServerPort()).thenReturn(18081);
+        when(request.getLocalPort()).thenReturn(18081);
 
         SystemMonitor monitor = SystemMonitor.getInstance();
         long before = monitor.getRequestCount();
@@ -59,7 +59,7 @@ public class ManagementRequestResponseWatcherTest {
         // then
         Asserts.assertEquals(monitor.getRequestCount(), before);
 
-        verify(request, times(1)).getServerPort();
+        verify(request, times(1)).getLocalPort();
         verifyNoMoreInteractions(request);
     }
 
@@ -70,7 +70,7 @@ public class ManagementRequestResponseWatcherTest {
         sut.setManagementPort(18081);
 
         ServletRequest request = mock(ServletRequest.class);
-        when(request.getServerPort()).thenReturn(8080);
+        when(request.getLocalPort()).thenReturn(8080);
         ServletResponse response = mock(ServletResponse.class);
 
         SystemMonitor monitor = SystemMonitor.getInstance();
@@ -81,7 +81,7 @@ public class ManagementRequestResponseWatcherTest {
         // then
         Asserts.assertTrue(monitor.getResponsePerSecond() >= 1);
 
-        verify(request, times(1)).getServerPort();
+        verify(request, times(1)).getLocalPort();
         verifyNoMoreInteractions(request);
         verifyNoMoreInteractions(response);
     }
@@ -93,7 +93,7 @@ public class ManagementRequestResponseWatcherTest {
         sut.setManagementPort(18081);
 
         ServletRequest request = mock(ServletRequest.class);
-        when(request.getServerPort()).thenReturn(18081);
+        when(request.getLocalPort()).thenReturn(18081);
         ServletResponse response = mock(ServletResponse.class);
 
         SystemMonitor monitor = SystemMonitor.getInstance();
@@ -105,7 +105,7 @@ public class ManagementRequestResponseWatcherTest {
         // then
         Asserts.assertEquals(monitor.getRequestCount(), before);
 
-        verify(request, times(1)).getServerPort();
+        verify(request, times(1)).getLocalPort();
         verifyNoMoreInteractions(request);
         verifyNoMoreInteractions(response);
     }

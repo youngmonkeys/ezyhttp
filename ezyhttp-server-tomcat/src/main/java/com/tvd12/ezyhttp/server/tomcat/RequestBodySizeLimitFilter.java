@@ -16,15 +16,30 @@ public class RequestBodySizeLimitFilter implements Filter {
 
     private final long maxRequestBodySize;
     private final long maxMultipartRequestSize;
+    private final long requestBodyTimeout;
+    private final long minRequestDataRate;
 
     public static final int PAYLOAD_TOO_LARGE = 413;
+    public static final int REQUEST_TIMEOUT = 408;
+    private static final long DATA_RATE_GRACE_PERIOD = 1000;
 
     public RequestBodySizeLimitFilter(
         long maxRequestBodySize,
         long maxMultipartRequestSize
     ) {
+        this(maxRequestBodySize, maxMultipartRequestSize, 0, 0);
+    }
+
+    public RequestBodySizeLimitFilter(
+        long maxRequestBodySize,
+        long maxMultipartRequestSize,
+        long requestBodyTimeout,
+        long minRequestDataRate
+    ) {
         this.maxRequestBodySize = maxRequestBodySize;
         this.maxMultipartRequestSize = maxMultipartRequestSize;
+        this.requestBodyTimeout = requestBodyTimeout;
+        this.minRequestDataRate = minRequestDataRate;
     }
 
     @Override
@@ -45,18 +60,23 @@ public class RequestBodySizeLimitFilter implements Filter {
         long limit = multipart
             ? maxMultipartRequestSize
             : maxRequestBodySize;
-        if (limit < 0) {
-            chain.doFilter(request, response);
-            return;
-        }
-        if (httpRequest.getContentLengthLong() > limit) {
+        if (limit >= 0 && httpRequest.getContentLengthLong() > limit) {
             ((HttpServletResponse) response).setStatus(PAYLOAD_TOO_LARGE);
             return;
         }
+        if (multipart
+            || (limit < 0 && requestBodyTimeout <= 0 && minRequestDataRate <= 0)
+        ) {
+            chain.doFilter(request, response);
+            return;
+        }
         chain.doFilter(
-            multipart
-                ? request
-                : new SizeLimitHttpServletRequest(httpRequest, limit),
+            new SizeLimitHttpServletRequest(
+                httpRequest,
+                limit < 0 ? Long.MAX_VALUE : limit,
+                requestBodyTimeout,
+                minRequestDataRate
+            ),
             response
         );
     }
@@ -87,14 +107,22 @@ public class RequestBodySizeLimitFilter implements Filter {
         extends HttpServletRequestWrapper {
 
         private final long limit;
+        private final long requestBodyTimeout;
+        private final long minRequestDataRate;
+        private final long startTime;
         private ServletInputStream inputStream;
 
         SizeLimitHttpServletRequest(
             HttpServletRequest request,
-            long limit
+            long limit,
+            long requestBodyTimeout,
+            long minRequestDataRate
         ) {
             super(request);
             this.limit = limit;
+            this.requestBodyTimeout = requestBodyTimeout;
+            this.minRequestDataRate = minRequestDataRate;
+            this.startTime = System.currentTimeMillis();
         }
 
         @Override
@@ -102,7 +130,10 @@ public class RequestBodySizeLimitFilter implements Filter {
             if (inputStream == null) {
                 inputStream = new SizeLimitServletInputStream(
                     super.getInputStream(),
-                    limit
+                    limit,
+                    requestBodyTimeout,
+                    minRequestDataRate,
+                    startTime
                 );
             }
             return inputStream;
@@ -127,18 +158,28 @@ public class RequestBodySizeLimitFilter implements Filter {
 
         private final ServletInputStream inputStream;
         private final long limit;
+        private final long requestBodyTimeout;
+        private final long minRequestDataRate;
+        private final long startTime;
         private long read;
 
         SizeLimitServletInputStream(
             ServletInputStream inputStream,
-            long limit
+            long limit,
+            long requestBodyTimeout,
+            long minRequestDataRate,
+            long startTime
         ) {
             this.inputStream = inputStream;
             this.limit = limit;
+            this.requestBodyTimeout = requestBodyTimeout;
+            this.minRequestDataRate = minRequestDataRate;
+            this.startTime = startTime;
         }
 
         @Override
         public int read() throws IOException {
+            checkRequestBodyTimeout();
             int value = inputStream.read();
             if (value >= 0) {
                 addRead(1);
@@ -149,6 +190,7 @@ public class RequestBodySizeLimitFilter implements Filter {
         @SuppressWarnings("NullableProblems")
         @Override
         public int read(byte[] b, int off, int len) throws IOException {
+            checkRequestBodyTimeout();
             int count = inputStream.read(b, off, len);
             if (count > 0) {
                 addRead(count);
@@ -159,6 +201,35 @@ public class RequestBodySizeLimitFilter implements Filter {
         private void addRead(int count) {
             read += count;
             checkRequestBodySize(read, limit);
+            checkRequestBodyTimeout();
+            checkMinRequestDataRate();
+        }
+
+        private void checkRequestBodyTimeout() {
+            if (requestBodyTimeout > 0
+                && System.currentTimeMillis() - startTime > requestBodyTimeout
+            ) {
+                throw new HttpRequestException(
+                    REQUEST_TIMEOUT,
+                    "Request body was not received in " + requestBodyTimeout + "ms"
+                );
+            }
+        }
+
+        private void checkMinRequestDataRate() {
+            if (minRequestDataRate <= 0) {
+                return;
+            }
+            long elapsed = System.currentTimeMillis() - startTime;
+            if (elapsed > DATA_RATE_GRACE_PERIOD
+                && read * 1000 / elapsed < minRequestDataRate
+            ) {
+                throw new HttpRequestException(
+                    REQUEST_TIMEOUT,
+                    "Request body data rate is lower than " +
+                        minRequestDataRate + " bytes/s"
+                );
+            }
         }
 
         @Override

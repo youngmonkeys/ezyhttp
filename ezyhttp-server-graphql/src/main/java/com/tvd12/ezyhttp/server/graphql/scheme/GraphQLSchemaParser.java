@@ -5,9 +5,8 @@ import com.tvd12.ezyhttp.server.graphql.data.GraphQLError;
 import com.tvd12.ezyhttp.server.graphql.data.GraphQLField;
 import com.tvd12.ezyhttp.server.graphql.exception.GraphQLObjectMapperException;
 import com.tvd12.ezyhttp.server.graphql.query.GraphQLQueryDefinition;
-import lombok.AllArgsConstructor;
-
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
@@ -16,13 +15,66 @@ import java.util.Map;
 import static com.tvd12.ezyfox.io.EzyStrings.EMPTY_STRING;
 import static com.tvd12.ezyfox.io.EzyStrings.isNotBlank;
 
-@AllArgsConstructor
 public final class GraphQLSchemaParser {
 
     private final ObjectMapper objectMapper;
+    private final int maxQueryLength;
+    private final int maxQueryDepth;
+    private final int maxQueryFields;
+    private final int maxQueryDefinitions;
 
+    public static final int DEFAULT_MAX_QUERY_LENGTH = 100_000;
+    public static final int DEFAULT_MAX_QUERY_DEPTH = 20;
+    public static final int DEFAULT_MAX_QUERY_FIELDS = 2_000;
+    public static final int DEFAULT_MAX_QUERY_DEFINITIONS = 20;
     private static final String VARIABLE_PLACEHOLDER_FIELD =
         "__ezyhttp_graphql_variable__";
+
+    public GraphQLSchemaParser(ObjectMapper objectMapper) {
+        this(
+            objectMapper,
+            DEFAULT_MAX_QUERY_LENGTH,
+            DEFAULT_MAX_QUERY_DEPTH,
+            DEFAULT_MAX_QUERY_FIELDS
+        );
+    }
+
+    public GraphQLSchemaParser(
+        ObjectMapper objectMapper,
+        int maxQueryLength,
+        int maxQueryDepth,
+        int maxQueryFields
+    ) {
+        this(
+            objectMapper,
+            maxQueryLength,
+            maxQueryDepth,
+            maxQueryFields,
+            DEFAULT_MAX_QUERY_DEFINITIONS
+        );
+    }
+
+    public GraphQLSchemaParser(
+        ObjectMapper objectMapper,
+        int maxQueryLength,
+        int maxQueryDepth,
+        int maxQueryFields,
+        int maxQueryDefinitions
+    ) {
+        this.objectMapper = objectMapper;
+        this.maxQueryLength = maxQueryLength > 0
+            ? maxQueryLength
+            : DEFAULT_MAX_QUERY_LENGTH;
+        this.maxQueryDepth = maxQueryDepth > 0
+            ? maxQueryDepth
+            : DEFAULT_MAX_QUERY_DEPTH;
+        this.maxQueryFields = maxQueryFields > 0
+            ? maxQueryFields
+            : DEFAULT_MAX_QUERY_FIELDS;
+        this.maxQueryDefinitions = maxQueryDefinitions > 0
+            ? maxQueryDefinitions
+            : DEFAULT_MAX_QUERY_DEFINITIONS;
+    }
 
     public GraphQLSchema parseQuery(
         String queryToParse,
@@ -32,6 +84,7 @@ public final class GraphQLSchemaParser {
         if (!isNotBlank(operationName)) {
             return parseQuery(queryToParse, variables);
         }
+        validateQueryLength(queryToParse);
         String standardized = standardizeKeepOperationNames(queryToParse);
         String selectionSet = extractNamedOperation(standardized, operationName);
         if (selectionSet == null) {
@@ -51,6 +104,7 @@ public final class GraphQLSchemaParser {
         String queryToParse,
         Map<String, Object> variables
     ) {
+        validateQueryLength(queryToParse);
         String query = standardize(queryToParse);
 
         Deque<GraphQLField.Builder> stack = new ArrayDeque<>();
@@ -58,6 +112,8 @@ public final class GraphQLSchemaParser {
 
         int queryLength = query.length();
         int nameLength = 0;
+        int fieldCount = 0;
+        int queryDefinitionCount = 0;
         char[] nameBuffer = new char[128];
         for (int i = 0; i < queryLength; ++i) {
             char ch = query.charAt(i);
@@ -73,6 +129,11 @@ public final class GraphQLSchemaParser {
                 if (nameLength > 0) {
                     builder.name(String.copyValueOf(nameBuffer, 0, nameLength));
                     nameLength = 0;
+                }
+                if (stack.size() >= maxQueryDepth) {
+                    throw newLimitExceededException(
+                        "query depth exceeds the limit: " + maxQueryDepth
+                    );
                 }
                 GraphQLField.Builder childBuilder = GraphQLField.builder();
                 stack.push(childBuilder);
@@ -125,8 +186,10 @@ public final class GraphQLSchemaParser {
                         );
                         nameLength = 0;
                     }
-                    schemaBuilder.addQueryDefinition(
-                        (GraphQLQueryDefinition) item.build()
+                    queryDefinitionCount = addQueryDefinition(
+                        schemaBuilder,
+                        item,
+                        queryDefinitionCount
                     );
                     continue;
                 }
@@ -143,12 +206,15 @@ public final class GraphQLSchemaParser {
                     stack,
                     "there is no parent case curly brace close"
                 );
+                fieldCount = increaseFieldCount(fieldCount);
                 parentBuilder.addField(childBuilder.build());
 
                 if (stack.size() == 1) {
                     GraphQLField.Builder item = stack.pop();
-                    schemaBuilder.addQueryDefinition(
-                        (GraphQLQueryDefinition) item.build()
+                    queryDefinitionCount = addQueryDefinition(
+                        schemaBuilder,
+                        item,
+                        queryDefinitionCount
                     );
                 }
             } else if (ch == ' ') { // ',' '\t' '\n' '+' have been removed
@@ -164,8 +230,10 @@ public final class GraphQLSchemaParser {
                     GraphQLField.Builder item = stack.pop();
                     item.name(String.copyValueOf(nameBuffer, 0, nameLength));
                     nameLength = 0;
-                    schemaBuilder.addQueryDefinition(
-                        (GraphQLQueryDefinition) item.build()
+                    queryDefinitionCount = addQueryDefinition(
+                        schemaBuilder,
+                        item,
+                        queryDefinitionCount
                     );
 
                     GraphQLQueryDefinition.Builder queryBuilder =
@@ -186,51 +254,138 @@ public final class GraphQLSchemaParser {
                     stack,
                     "there is no parent case space"
                 );
+                fieldCount = increaseFieldCount(fieldCount);
                 parentBuilder.addField(childBuilder.build());
 
                 GraphQLField.Builder newChildBuilder = GraphQLField.builder();
                 stack.push(newChildBuilder);
             } else {
+                if (nameLength == nameBuffer.length) {
+                    nameBuffer = Arrays.copyOf(nameBuffer, nameLength * 2);
+                }
                 nameBuffer[nameLength++] = ch;
             }
         }
         return schemaBuilder.build();
     }
 
+    private void validateQueryLength(String query) {
+        if (query != null && query.length() > maxQueryLength) {
+            throw newLimitExceededException(
+                "query length exceeds the limit: " + maxQueryLength
+            );
+        }
+    }
+
+    private int increaseFieldCount(int fieldCount) {
+        int newFieldCount = fieldCount + 1;
+        if (newFieldCount > maxQueryFields) {
+            throw newLimitExceededException(
+                "number of query fields exceeds the limit: " + maxQueryFields
+            );
+        }
+        return newFieldCount;
+    }
+
+    private int addQueryDefinition(
+        GraphQLSchema.Builder schemaBuilder,
+        GraphQLField.Builder queryDefinitionBuilder,
+        int queryDefinitionCount
+    ) {
+        int newQueryDefinitionCount = queryDefinitionCount + 1;
+        if (newQueryDefinitionCount > maxQueryDefinitions) {
+            throw newLimitExceededException(
+                "number of queries exceeds the limit: " + maxQueryDefinitions
+            );
+        }
+        schemaBuilder.addQueryDefinition(
+            (GraphQLQueryDefinition) queryDefinitionBuilder.build()
+        );
+        return newQueryDefinitionCount;
+    }
+
+    private GraphQLObjectMapperException newLimitExceededException(
+        String message
+    ) {
+        return new GraphQLObjectMapperException(
+            Collections.singletonList(
+                GraphQLError.builder()
+                    .message(message)
+                    .build()
+            )
+        );
+    }
+
     private String extractNamedOperation(
         String standardizedQuery,
         String operationName
     ) {
+        int queryLength = standardizedQuery.length();
+        int[] nextOpenBraceIndexes = null;
+        int[] closeBraceIndexes = null;
         int nameIdx = standardizedQuery.indexOf(operationName);
         while (nameIdx >= 0) {
             boolean validPrefix = nameIdx == 0
                 || !isGraphQLNameChar(standardizedQuery.charAt(nameIdx - 1));
             int afterName = nameIdx + operationName.length();
-            boolean validSuffix = afterName >= standardizedQuery.length()
+            boolean validSuffix = afterName >= queryLength
                 || !isGraphQLNameChar(standardizedQuery.charAt(afterName));
             if (validPrefix && validSuffix) {
-                int braceStart = afterName;
-                while (braceStart < standardizedQuery.length()
-                    && standardizedQuery.charAt(braceStart) != '{') {
-                    braceStart++;
+                if (afterName >= queryLength) {
+                    return null;
                 }
-                if (braceStart < standardizedQuery.length()) {
-                    int depth = 0;
-                    for (int i = braceStart; i < standardizedQuery.length(); i++) {
-                        char c = standardizedQuery.charAt(i);
-                        if (c == '{') {
-                            depth++;
-                        } else if (c == '}') {
-                            if (--depth == 0) {
-                                return standardizedQuery.substring(braceStart, i + 1);
-                            }
-                        }
-                    }
+                if (nextOpenBraceIndexes == null) {
+                    nextOpenBraceIndexes = findNextOpenBraceIndexes(
+                        standardizedQuery
+                    );
+                    closeBraceIndexes = findCloseBraceIndexes(
+                        standardizedQuery
+                    );
+                }
+                int braceStart = nextOpenBraceIndexes[afterName];
+                if (braceStart < 0) {
+                    return null;
+                }
+                int braceEnd = closeBraceIndexes[braceStart];
+                if (braceEnd >= 0) {
+                    return standardizedQuery.substring(braceStart, braceEnd + 1);
                 }
             }
             nameIdx = standardizedQuery.indexOf(operationName, nameIdx + 1);
         }
         return null;
+    }
+
+    private int[] findNextOpenBraceIndexes(String query) {
+        int queryLength = query.length();
+        int[] answer = new int[queryLength];
+        int nextOpenBraceIndex = -1;
+        for (int i = queryLength - 1; i >= 0; --i) {
+            if (query.charAt(i) == '{') {
+                nextOpenBraceIndex = i;
+            }
+            answer[i] = nextOpenBraceIndex;
+        }
+        return answer;
+    }
+
+    private int[] findCloseBraceIndexes(String query) {
+        int queryLength = query.length();
+        int[] answer = new int[queryLength];
+        Arrays.fill(answer, -1);
+        int[] openBraceStack = new int[queryLength];
+        int stackSize = 0;
+        for (int i = 0; i < queryLength; ++i) {
+            char ch = query.charAt(i);
+            if (ch == '{') {
+                openBraceStack[stackSize++] = i;
+            } else if (ch == '}') {
+                if (stackSize > 0) {
+                    answer[openBraceStack[--stackSize]] = i;
+                }
+            }
+        }
+        return answer;
     }
 
     /**
@@ -245,10 +400,10 @@ public final class GraphQLSchemaParser {
         }
         String trimmedQuery = query.trim();
         StringBuilder forwardStandard = forwardStandardize(trimmedQuery);
-        StringBuilder backwardStandard = backwardStandardize(
+        String backwardStandard = backwardStandardize(
             forwardStandard.toString()
         );
-        return removeQueryPrefix(backwardStandard.toString());
+        return removeQueryPrefix(backwardStandard);
     }
 
     private String standardizeKeepOperationNames(String query) {
@@ -256,7 +411,7 @@ public final class GraphQLSchemaParser {
             return EMPTY_STRING;
         }
         StringBuilder forwardStandard = forwardStandardize(query.trim());
-        return backwardStandardize(forwardStandard.toString()).toString();
+        return backwardStandardize(forwardStandard.toString());
     }
 
     private StringBuilder forwardStandardize(String query) {
@@ -296,26 +451,25 @@ public final class GraphQLSchemaParser {
         return answer;
     }
 
-    private StringBuilder backwardStandardize(String query) {
+    private String backwardStandardize(String query) {
         int queryLength = query.length();
-        StringBuilder answer = new StringBuilder();
+        char[] answer = new char[queryLength];
+        int start = queryLength;
         for (int i = queryLength - 1; i >= 0; --i) {
             char ch = query.charAt(i);
-            if (ch == '{' || ch == '}') {
-                answer.insert(0, ch);
-            } else if (ch == ' ') { // ',' '\t' '\n' '+' have been removed in forward pass
-                if (answer.length() == 0) {
+            if (ch == ' ') { // ',' '\t' '\n' '+' have been removed in forward pass
+                if (start == queryLength) {
                     continue;
                 }
-                char firstChar = answer.charAt(0);
+                char firstChar = answer[start];
                 if ((firstChar != '{') && (firstChar != '}')) {
-                    answer.insert(0, ' ');
+                    answer[--start] = ' ';
                 }
             } else {
-                answer.insert(0, ch);
+                answer[--start] = ch;
             }
         }
-        return answer;
+        return new String(answer, start, queryLength - start);
     }
 
     private String removeQueryPrefix(String s) {
