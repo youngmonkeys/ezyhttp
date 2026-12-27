@@ -13,6 +13,7 @@ import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.context.IContext;
 import org.thymeleaf.dialect.IDialect;
+import org.thymeleaf.standard.StandardDialect;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.StringTemplateResolver;
 
@@ -146,6 +147,7 @@ public class ThymeleafViewContext implements ViewContext {
         resolver.setCacheable(false);
 
         TemplateEngine templateEngine = new TemplateEngine();
+        templateEngine.setDialect(createContentDialect());
         templateEngine.setTemplateResolver(resolver);
         templateEngine.setMessageResolver(messageResolver);
         templateEngine.addDialect(new LayoutDialect());
@@ -155,6 +157,16 @@ public class ThymeleafViewContext implements ViewContext {
             }
         }
         return templateEngine;
+    }
+
+    private StandardDialect createContentDialect() {
+        StandardDialect dialect = new StandardDialect();
+        dialect.setVariableExpressionEvaluator(
+            new ThymeleafContentExpressionEvaluator(
+                dialect.getVariableExpressionEvaluator()
+            )
+        );
+        return dialect;
     }
 
     @Override
