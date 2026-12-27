@@ -3,13 +3,21 @@ package com.tvd12.ezyhttp.server.thymeleaf.test;
 import com.tvd12.ezyhttp.server.core.view.TemplateResolver;
 import com.tvd12.ezyhttp.server.core.view.View;
 import com.tvd12.ezyhttp.server.core.view.ViewContext;
+import com.tvd12.ezyhttp.server.thymeleaf.ThymeleafContentExpressionEvaluator;
 import com.tvd12.ezyhttp.server.thymeleaf.ThymeleafViewContextBuilder;
 import com.tvd12.test.assertion.Asserts;
+import com.tvd12.test.reflect.MethodInvoker;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
+import org.thymeleaf.standard.expression.IStandardVariableExpression;
+import org.thymeleaf.standard.expression.IStandardVariableExpressionEvaluator;
+import org.thymeleaf.standard.expression.StandardExpressionExecutionContext;
 
 import java.util.Arrays;
 import java.util.Collections;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class ThymeleafContentExpressionEvaluatorTest {
 
@@ -104,6 +112,53 @@ public class ThymeleafContentExpressionEvaluatorTest {
         // then
         Asserts.assertNotNull(e);
         Asserts.assertFalse(isForbiddenException(e));
+    }
+
+    @Test
+    public void evaluateNullExpressionTest() {
+        // given
+        IStandardVariableExpression expression =
+            mock(IStandardVariableExpression.class);
+        IStandardVariableExpressionEvaluator evaluator =
+            mock(IStandardVariableExpressionEvaluator.class);
+        when(
+            evaluator.evaluate(
+                null,
+                expression,
+                StandardExpressionExecutionContext.NORMAL
+            )
+        ).thenReturn("result");
+        ThymeleafContentExpressionEvaluator sut =
+            new ThymeleafContentExpressionEvaluator(evaluator);
+
+        // when
+        Object actual = sut.evaluate(
+            null,
+            expression,
+            StandardExpressionExecutionContext.NORMAL
+        );
+
+        // then
+        Asserts.assertEquals(actual, "result");
+    }
+
+    @Test
+    public void containsForbiddenNodeWithNotNodeTest() {
+        // given
+        ThymeleafContentExpressionEvaluator sut =
+            new ThymeleafContentExpressionEvaluator(
+                mock(IStandardVariableExpressionEvaluator.class)
+            );
+
+        // when
+        boolean actual = MethodInvoker.create()
+            .object(sut)
+            .method("containsForbiddenNode")
+            .param(Object.class, "not a node")
+            .invoke(Boolean.class);
+
+        // then
+        Asserts.assertFalse(actual);
     }
 
     private void assertForbidden(String template, String expression) {

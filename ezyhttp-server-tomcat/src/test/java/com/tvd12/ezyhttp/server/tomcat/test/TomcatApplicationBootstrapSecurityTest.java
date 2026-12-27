@@ -26,16 +26,8 @@ public class TomcatApplicationBootstrapSecurityTest {
 
     @BeforeClass
     public void setUp() throws Exception {
-        ComponentManager componentManager = new ComponentManager();
-        componentManager.getRequestHandlerManager().addHandler(
-            new RequestURI(HttpMethod.GET, REQUEST_URI, false),
-            new RedirectRequestHandler()
-        );
         port = findFreePort();
-        instance = new TomcatApplicationBootstrap();
-        instance.setComponentManager(componentManager);
-        instance.setPort(port);
-        instance.setManagementEnable(false);
+        instance = newInstance(port);
         instance.start();
     }
 
@@ -90,7 +82,47 @@ public class TomcatApplicationBootstrapSecurityTest {
         Asserts.assertEquals(status, 405);
     }
 
+    @Test
+    public void blankCookieSameSiteTest() throws Exception {
+        // given
+        int blankSameSitePort = findFreePort();
+        TomcatApplicationBootstrap sut = newInstance(blankSameSitePort);
+        sut.setCookieSameSite(" ");
+        sut.start();
+        try {
+            HttpURLConnection connection = connect(blankSameSitePort);
+
+            // when
+            int status = connection.getResponseCode();
+
+            // then
+            Asserts.assertEquals(status, 302);
+            String cookie = connection.getHeaderField("Set-Cookie");
+            Asserts.assertTrue(cookie.contains("name=value"));
+            Asserts.assertFalse(cookie.contains("SameSite"));
+        } finally {
+            sut.stop();
+        }
+    }
+
+    private TomcatApplicationBootstrap newInstance(int port) {
+        ComponentManager componentManager = new ComponentManager();
+        componentManager.getRequestHandlerManager().addHandler(
+            new RequestURI(HttpMethod.GET, REQUEST_URI, false),
+            new RedirectRequestHandler()
+        );
+        TomcatApplicationBootstrap answer = new TomcatApplicationBootstrap();
+        answer.setComponentManager(componentManager);
+        answer.setPort(port);
+        answer.setManagementEnable(false);
+        return answer;
+    }
+
     private HttpURLConnection connect() throws IOException {
+        return connect(port);
+    }
+
+    private HttpURLConnection connect(int port) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(
             "http://127.0.0.1:" + port + REQUEST_URI
         ).openConnection();
