@@ -4,9 +4,12 @@ import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpServletResponseWrapper;
 
-public class SecureCookieHttpServletResponse extends HttpServletResponseWrapper {
+public class SecureCookieHttpServletResponse
+    extends HttpServletResponseWrapper {
 
-    public SecureCookieHttpServletResponse(HttpServletResponse response) {
+    public SecureCookieHttpServletResponse(
+        HttpServletResponse response
+    ) {
         super(response);
     }
 
