@@ -1,5 +1,6 @@
 package com.tvd12.ezyhttp.server.core;
 
+import static com.tvd12.ezyfox.io.EzyStrings.isNotBlank;
 import static com.tvd12.ezyhttp.core.constant.Constants.DEFAULT_PACKAGE_TO_SCAN;
 import static com.tvd12.ezyhttp.core.constant.Constants.DEFAULT_PROPERTIES_FILES;
 import static com.tvd12.ezyhttp.server.core.constant.PropertyNames.*;
@@ -435,15 +436,20 @@ public class ApplicationContextBuilder
             SERVER_REDIRECT_ATTRIBUTES_SECRET,
             String.class
         );
-        if (secret == null || secret.trim().isEmpty()) {
-            logger.warn(
-                "{} is not set, a random key is used to sign redirection attributes, " +
-                    "set the same value on every node when running multiple nodes",
-                SERVER_REDIRECT_ATTRIBUTES_SECRET
-            );
-            return RedirectionAttributesCookieCodec.getDefault();
+        if (isNotBlank(secret)) {
+            return new RedirectionAttributesCookieCodec(secret);
         }
-        return new RedirectionAttributesCookieCodec(secret);
+        RedirectionAttributesCookieCodec codec = beanContext
+            .getSingleton(RedirectionAttributesCookieCodec.class);
+        if (codec != null) {
+            return codec;
+        }
+        logger.warn(
+            "{} is not set, a random key is used to sign redirection attributes, " +
+                "set the same value on every node when running multiple nodes",
+            SERVER_REDIRECT_ATTRIBUTES_SECRET
+        );
+        return RedirectionAttributesCookieCodec.getDefault();
     }
 
     protected ViewContext buildViewContext(EzyBeanContext beanContext) {
