@@ -370,6 +370,7 @@ public class ApplicationContextBuilder
         componentManager.setServerPort(getServerPort(beanContext));
         componentManager.setExposeManagementURIs(isExposeManagementURIs(beanContext));
         componentManager.setRequireMultipartAccept(isRequireMultipartAccept(beanContext));
+        componentManager.setSecureCookieEnable(isSecureCookieEnable(beanContext));
         componentManager.setManagementPort(getManagementPort(beanContext));
         componentManager.setAsyncDefaultTimeout(getAsyncDefaultTimeout(beanContext));
         componentManager.setRequestBodyTimeout(getRequestBodyTimeout(beanContext));
@@ -393,6 +394,10 @@ public class ApplicationContextBuilder
 
     private boolean isRequireMultipartAccept(EzyBeanContext beanContext) {
         return beanContext.getProperty(SERVER_MULTIPART_REQUIRE_ACCEPT, boolean.class, false);
+    }
+
+    private boolean isSecureCookieEnable(EzyBeanContext beanContext) {
+        return beanContext.getProperty(SERVER_COOKIE_SECURE, boolean.class, true);
     }
 
     private int getManagementPort(EzyBeanContext beanContext) {

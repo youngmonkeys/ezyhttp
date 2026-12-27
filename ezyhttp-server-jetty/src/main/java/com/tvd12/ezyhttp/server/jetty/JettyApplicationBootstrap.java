@@ -10,6 +10,7 @@ import com.tvd12.ezyhttp.server.core.annotation.ApplicationBootstrap;
 import com.tvd12.ezyhttp.server.core.manager.ComponentManager;
 import lombok.AccessLevel;
 import lombok.Setter;
+import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.server.*;
 import org.eclipse.jetty.server.handler.ContextHandler;
 import org.eclipse.jetty.server.handler.gzip.GzipHandler;
@@ -25,6 +26,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 
+import static com.tvd12.ezyfox.io.EzyStrings.isNotBlank;
 import static com.tvd12.ezyfox.io.EzyStrings.isNotEmpty;
 import static com.tvd12.ezyfox.util.EzyProcessor.processWithLogException;
 
@@ -106,6 +108,9 @@ public class JettyApplicationBootstrap
 
     @EzyProperty("server.forwarded.trusted_proxies")
     protected String forwardedTrustedProxies;
+
+    @EzyProperty("server.cookie.same_site")
+    protected String cookieSameSite = "Lax";
 
     @EzyProperty("cors.enable")
     protected boolean corsEnable;
@@ -198,6 +203,8 @@ public class JettyApplicationBootstrap
 
     protected HttpConfiguration newHttpConfiguration() {
         HttpConfiguration httpConfig = new HttpConfiguration();
+        httpConfig.setSendServerVersion(false);
+        httpConfig.setRelativeRedirectAllowed(true);
         httpConfig.setRequestHeaderSize(
             (int) FileSizes.toByteSize(maxRequestHeaderSize)
         );
@@ -212,6 +219,12 @@ public class JettyApplicationBootstrap
 
     protected ServletContextHandler newServletHandler() {
         ServletContextHandler servletHandler = new ServletContextHandler();
+        if (isNotBlank(cookieSameSite)) {
+            servletHandler.setAttribute(
+                HttpCookie.SAME_SITE_DEFAULT_ATTRIBUTE,
+                cookieSameSite.trim()
+            );
+        }
         ServletHolder servletHolder = new ServletHolder(
             new JettyBlockingServlet(componentManager)
         );

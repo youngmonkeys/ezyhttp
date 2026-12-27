@@ -29,6 +29,8 @@ public final class ComponentManager implements EzyDestroyable {
     @Setter
     private boolean requireMultipartAccept;
     @Setter
+    private boolean secureCookieEnable = true;
+    @Setter
     private int asyncDefaultTimeout;
     @Setter
     private int requestBodyTimeout = DEFAULT_REQUEST_BODY_TIMEOUT;
@@ -76,6 +78,7 @@ public final class ComponentManager implements EzyDestroyable {
         this.viewContext = null;
         this.exposeManagementURIs = false;
         this.requireMultipartAccept = false;
+        this.secureCookieEnable = true;
         this.unhandledErrorHandler = null;
         this.dataConverters.destroy();
         this.controllerManager.destroy();

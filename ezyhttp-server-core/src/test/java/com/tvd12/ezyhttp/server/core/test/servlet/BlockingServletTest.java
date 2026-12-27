@@ -2507,4 +2507,25 @@ public class BlockingServletTest {
     public static class ExResponse {
         private String message;
     }
+
+    @Test
+    public void doTraceTest() throws Exception {
+        // given
+        ComponentManager componentManager = new ComponentManager();
+        BlockingServlet sut = new BlockingServlet(componentManager);
+        sut.init();
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn("TRACE");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+
+        // when
+        sut.service(request, response);
+
+        // then
+        verify(response, times(1)).setStatus(
+            HttpServletResponse.SC_METHOD_NOT_ALLOWED
+        );
+        verify(response, times(0)).getOutputStream();
+        componentManager.destroy();
+    }
 }
