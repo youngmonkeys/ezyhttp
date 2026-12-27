@@ -80,6 +80,19 @@ public interface RequestArguments extends BodyData, EzyReleasable {
         return answer != null ? answer : defaultValue;
     }
 
+    default String getHeaderOrCookieValue(String... names) {
+        for (String name : names) {
+            String value = getHeader(name);
+            if (isBlank(value)) {
+                value = getCookieValue(name);
+            }
+            if (isNotBlank(value)) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     String getRequestValue(String argumentName);
 
     default String getRequestValueAnyway(
