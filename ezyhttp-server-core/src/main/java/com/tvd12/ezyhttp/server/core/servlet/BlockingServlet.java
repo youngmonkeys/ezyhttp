@@ -31,6 +31,7 @@ import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import com.tvd12.ezyhttp.server.core.request.RequestArguments;
 import com.tvd12.ezyhttp.server.core.request.SimpleRequestArguments;
 import com.tvd12.ezyhttp.server.core.response.NoBodyHttpServletResponse;
+import com.tvd12.ezyhttp.server.core.response.SecureCookieHttpServletResponse;
 import com.tvd12.ezyhttp.server.core.view.Redirect;
 import com.tvd12.ezyhttp.server.core.view.View;
 import com.tvd12.ezyhttp.server.core.view.ViewContext;
@@ -67,6 +68,7 @@ public class BlockingServlet extends HttpServlet {
     private int managementPort;
     private boolean exposeManagementURIs;
     private boolean requireMultipartAccept;
+    private boolean secureCookieEnable;
     private int asyncDefaultTimeout;
     private int requestBodyTimeout;
     private boolean requestBodyNonBlockingRead;
@@ -104,6 +106,7 @@ public class BlockingServlet extends HttpServlet {
         this.managementPort = componentManager.getManagementPort();
         this.exposeManagementURIs = componentManager.isExposeManagementURIs();
         this.requireMultipartAccept = componentManager.isRequireMultipartAccept();
+        this.secureCookieEnable = componentManager.isSecureCookieEnable();
         this.asyncDefaultTimeout = componentManager.getAsyncDefaultTimeout();
         this.requestBodyTimeout = componentManager.getRequestBodyTimeout();
         this.requestBodyNonBlockingRead = componentManager.isRequestBodyNonBlockingRead();
@@ -203,6 +206,14 @@ public class BlockingServlet extends HttpServlet {
         doHandleRequest(HttpMethod.DELETE, request, response);
     }
 
+    @Override
+    protected void doTrace(
+        HttpServletRequest request,
+        HttpServletResponse response
+    ) {
+        response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+    }
+
     private void doHandleRequest(
         HttpMethod method,
         HttpServletRequest request,
@@ -210,6 +221,9 @@ public class BlockingServlet extends HttpServlet {
     ) throws IOException {
         if (isMultipartRequest(request)) {
             request = new DeferredMultipartHttpServletRequest(request);
+        }
+        if (secureCookieEnable && request.isSecure()) {
+            response = new SecureCookieHttpServletResponse(response);
         }
         try {
             watchRequest(method, request);

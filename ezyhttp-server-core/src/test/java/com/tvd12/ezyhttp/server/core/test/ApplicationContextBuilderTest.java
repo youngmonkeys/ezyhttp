@@ -389,4 +389,40 @@ public class ApplicationContextBuilderTest {
         configuredContext.destroy();
         blankContext.destroy();
     }
+
+    @Test
+    public void redirectionAttributesCookieCodecSingletonTest() {
+        // given
+        RedirectionAttributesCookieCodec codec =
+            new RedirectionAttributesCookieCodec("singleton-secret");
+        ApplicationContext singletonContext = new ApplicationContextBuilder()
+            .scan("com.tvd12.ezyhttp.server.core.test.event")
+            .addSingleton(codec)
+            .build();
+        ApplicationContext configuredContext = new ApplicationContextBuilder()
+            .scan("com.tvd12.ezyhttp.server.core.test.event")
+            .addSingleton(codec)
+            .addProperty(PropertyNames.SERVER_REDIRECT_ATTRIBUTES_SECRET, "my-secret")
+            .build();
+
+        // when
+        RedirectionAttributesCookieCodec singletonCodec = singletonContext
+            .getSingleton(ComponentManager.class)
+            .getRedirectionAttributesCookieCodec();
+        RedirectionAttributesCookieCodec configuredCodec = configuredContext
+            .getSingleton(ComponentManager.class)
+            .getRedirectionAttributesCookieCodec();
+
+        // then
+        Asserts.assertTrue(singletonCodec == codec);
+        Asserts.assertTrue(configuredCodec != codec);
+        Asserts.assertEquals(
+            new RedirectionAttributesCookieCodec("my-secret").decode(
+                configuredCodec.encode("{}")
+            ),
+            "{}"
+        );
+        singletonContext.destroy();
+        configuredContext.destroy();
+    }
 }

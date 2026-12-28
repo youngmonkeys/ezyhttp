@@ -11,6 +11,9 @@ import com.tvd12.test.reflect.FieldUtil;
 import com.tvd12.test.reflect.MethodInvoker;
 import com.tvd12.test.util.RandomUtil;
 
+import java.io.IOException;
+import java.net.ServerSocket;
+
 public class JettyApplicationBootstrapTest {
 
     @Test
@@ -43,6 +46,7 @@ public class JettyApplicationBootstrapTest {
         // given
         JettyApplicationBootstrap instance = new JettyApplicationBootstrap();
         instance.setComponentManager(new ComponentManager());
+        instance.setPort(findFreePort());
         instance.setCompressionEnable(false);
 
         // when
@@ -100,5 +104,11 @@ public class JettyApplicationBootstrapTest {
             Sets.newHashSet(gzipHandler.getExcludedMimeTypes()),
             Sets.newHashSet(excludedMimeTypes)
         );
+    }
+
+    private static int findFreePort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
     }
 }

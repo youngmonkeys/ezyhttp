@@ -20,6 +20,7 @@ import org.apache.catalina.startup.Tomcat;
 import org.apache.catalina.valves.RemoteIpValve;
 import org.apache.tomcat.util.descriptor.web.FilterDef;
 import org.apache.tomcat.util.descriptor.web.FilterMap;
+import org.apache.tomcat.util.http.Rfc6265CookieProcessor;
 
 import javax.servlet.MultipartConfigElement;
 import java.io.File;
@@ -28,6 +29,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.concurrent.ThreadFactory;
 
+import static com.tvd12.ezyfox.io.EzyStrings.isNotBlank;
 import static com.tvd12.ezyfox.util.EzyProcessor.processWithLogException;
 import static com.tvd12.ezyhttp.core.constant.Constants.HTTPS_PORT;
 import static com.tvd12.ezyhttp.core.constant.Constants.HTTP_PORT;
@@ -105,6 +107,9 @@ public class TomcatApplicationBootstrap
     @EzyProperty("server.compression.min_size")
     protected String compressionMinSize = "32B";
 
+    @EzyProperty("server.cookie.same_site")
+    protected String cookieSameSite = "Lax";
+
     @EzyProperty("cors.enable")
     protected boolean corsEnable;
 
@@ -168,6 +173,11 @@ public class TomcatApplicationBootstrap
             actualContextPath
         );
         context.setSessionTimeout(idleTimeout);
+        if (isNotBlank(cookieSameSite)) {
+            Rfc6265CookieProcessor cookieProcessor = new Rfc6265CookieProcessor();
+            cookieProcessor.setSameSiteCookies(cookieSameSite.trim());
+            context.setCookieProcessor(cookieProcessor);
+        }
         Wrapper wrapper = answer.addServlet(
             "",
             "Servlet",

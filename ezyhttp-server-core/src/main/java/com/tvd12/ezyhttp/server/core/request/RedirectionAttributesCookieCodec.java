@@ -95,10 +95,14 @@ public class RedirectionAttributesCookieCodec {
         return builder.toString();
     }
 
+    protected byte[] getSecretKey() {
+        return secretKey;
+    }
+
     private String sign(String payload) {
         try {
             Mac mac = Mac.getInstance(HMAC_ALGORITHM);
-            mac.init(new SecretKeySpec(secretKey, HMAC_ALGORITHM));
+            mac.init(new SecretKeySpec(getSecretKey(), HMAC_ALGORITHM));
             return ENCODER.encodeToString(
                 mac.doFinal(payload.getBytes(StandardCharsets.US_ASCII))
             );

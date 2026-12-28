@@ -12,6 +12,7 @@ public final class PropertyNames {
     public static final String SERVER_REQUEST_BODY_NON_BLOCKING_READ =
         "server.request_body_non_blocking_read";
     public static final String SERVER_MULTIPART_REQUIRE_ACCEPT = "server.multipart.require_accept";
+    public static final String SERVER_COOKIE_SECURE = "server.cookie.secure";
     public static final String MANAGEMENT_ENABLE = "management.enable";
     public static final String MANAGEMENT_PORT = "management.port";
     public static final String MANAGEMENT_URIS_EXPOSE = "management.uris_expose";

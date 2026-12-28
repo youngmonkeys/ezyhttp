@@ -779,4 +779,69 @@ public class SimpleRequestArgumentsTest {
         verify(request, times(1)).getParameterValues("W");
         verifyNoMoreInteractions(request);
     }
+
+    @Test
+    public void getHeaderOrCookieValuePreferHeaderTest() {
+        // given
+        SimpleRequestArguments sut = new SimpleRequestArguments();
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("token")).thenReturn("headerValue");
+        sut.setRequest(request);
+        sut.setCookies(new Cookie[] {new Cookie("token", "cookieValue")});
+
+        // when
+        String actual = sut.getHeaderOrCookieValue("token");
+
+        // then
+        Asserts.assertEquals(actual, "headerValue");
+    }
+
+    @Test
+    public void getHeaderOrCookieValueBlankHeaderTest() {
+        // given
+        SimpleRequestArguments sut = new SimpleRequestArguments();
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("token")).thenReturn(" ");
+        sut.setRequest(request);
+        sut.setCookies(new Cookie[] {new Cookie("token", "cookieValue")});
+
+        // when
+        String actual = sut.getHeaderOrCookieValue("token");
+
+        // then
+        Asserts.assertEquals(actual, "cookieValue");
+    }
+
+    @Test
+    public void getHeaderOrCookieValueFollowNameOrderTest() {
+        // given
+        SimpleRequestArguments sut = new SimpleRequestArguments();
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("third")).thenReturn("headerValue");
+        sut.setRequest(request);
+        sut.setCookies(new Cookie[] {new Cookie("second", "cookieValue")});
+
+        // when
+        String actual = sut.getHeaderOrCookieValue("first", "second", "third");
+
+        // then
+        Asserts.assertEquals(actual, "cookieValue");
+    }
+
+    @Test
+    public void getHeaderOrCookieValueIgnoreParameterTest() {
+        // given
+        SimpleRequestArguments sut = new SimpleRequestArguments();
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getParameterValues("token"))
+            .thenReturn(new String[] {"parameterValue"});
+        sut.setRequest(request);
+
+        // when
+        String actual = sut.getHeaderOrCookieValue("token");
+
+        // then
+        Asserts.assertEquals(sut.getParameter("token"), "parameterValue");
+        Asserts.assertNull(actual);
+    }
 }

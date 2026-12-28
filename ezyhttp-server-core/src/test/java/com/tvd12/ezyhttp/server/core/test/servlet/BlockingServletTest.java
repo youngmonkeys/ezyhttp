@@ -23,6 +23,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import com.tvd12.test.util.RandomUtil;
+import org.mockito.ArgumentCaptor;
 import org.testng.annotations.Test;
 
 import com.tvd12.ezyfox.util.EzyWrap;
@@ -2506,5 +2507,87 @@ public class BlockingServletTest {
     @NoArgsConstructor
     public static class ExResponse {
         private String message;
+    }
+
+    @Test
+    public void doTraceTest() throws Exception {
+        // given
+        ComponentManager componentManager = new ComponentManager();
+        BlockingServlet sut = new BlockingServlet(componentManager);
+        sut.init();
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn("TRACE");
+        HttpServletResponse response = mock(HttpServletResponse.class);
+
+        // when
+        sut.service(request, response);
+
+        // then
+        verify(response, times(1)).setStatus(
+            HttpServletResponse.SC_METHOD_NOT_ALLOWED
+        );
+        verify(response, times(0)).getOutputStream();
+        componentManager.destroy();
+    }
+
+    @Test
+    public void addSecureCookieWhenRequestIsSecureTest() throws Exception {
+        Asserts.assertTrue(redirectAndGetCookie(true, true).getSecure());
+    }
+
+    @Test
+    public void notAddSecureCookieWhenRequestIsNotSecureTest() throws Exception {
+        Asserts.assertFalse(redirectAndGetCookie(true, false).getSecure());
+    }
+
+    @Test
+    public void notAddSecureCookieWhenSecureCookieDisabledTest() throws Exception {
+        Asserts.assertFalse(redirectAndGetCookie(false, true).getSecure());
+    }
+
+    private Cookie redirectAndGetCookie(
+        boolean secureCookieEnable,
+        boolean secureRequest
+    ) throws Exception {
+        // given
+        String requestURI = "/redirect";
+        ComponentManager componentManager = new ComponentManager();
+        componentManager.setServerPort(PORT);
+        componentManager.setSecureCookieEnable(secureCookieEnable);
+
+        RequestHandler requestHandler = mock(RequestHandler.class);
+        when(requestHandler.handle(any())).thenReturn(
+            Redirect.builder()
+                .uri("/home")
+                .addCookie("foo", "bar")
+                .build()
+        );
+        componentManager.getRequestHandlerManager().addHandler(
+            new RequestURI(HttpMethod.GET, requestURI, false),
+            requestHandler
+        );
+        BlockingServlet sut = new BlockingServlet(componentManager);
+        sut.init();
+
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn(HttpMethod.GET.toString());
+        when(request.getRequestURI()).thenReturn(requestURI);
+        when(request.getLocalPort()).thenReturn(PORT);
+        when(request.isSecure()).thenReturn(secureRequest);
+        when(request.getParameterNames()).thenReturn(Collections.emptyEnumeration());
+        when(request.getHeaderNames()).thenReturn(Collections.emptyEnumeration());
+        HttpServletResponse response = mock(HttpServletResponse.class);
+
+        // when
+        sut.service(request, response);
+
+        // then
+        ArgumentCaptor<Cookie> cookieCaptor = ArgumentCaptor.forClass(Cookie.class);
+        verify(response, times(1)).addCookie(cookieCaptor.capture());
+        verify(response, times(1)).sendRedirect("/home");
+        componentManager.destroy();
+        Cookie cookie = cookieCaptor.getValue();
+        Asserts.assertEquals(cookie.getName(), "foo");
+        return cookie;
     }
 }
