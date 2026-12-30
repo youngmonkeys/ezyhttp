@@ -1,6 +1,7 @@
 package com.tvd12.ezyhttp.server.jetty;
 
 import com.tvd12.ezyfox.io.EzyStrings;
+import com.tvd12.ezyhttp.core.exception.HttpBadRequestException;
 import com.tvd12.ezyhttp.server.core.request.BufferedBodyHttpServletRequest;
 import com.tvd12.ezyhttp.server.core.request.DeferredMultipartHttpServletRequest;
 import org.eclipse.jetty.http.MultiPartFormInputStream;
@@ -116,7 +117,10 @@ public class BufferedBodyJettyRequest extends BufferedBodyHttpServletRequest {
                     .add(readPartAsString(part));
             }
         } catch (Exception e) {
-            throw new IllegalStateException("read multipart parameters error", e);
+            throw new HttpBadRequestException(
+                Collections.singletonMap("multipart", "invalid"),
+                e
+            );
         }
         Map<String, String[]> answer = new LinkedHashMap<>();
         for (Entry<String, List<String>> e : valuesByName.entrySet()) {

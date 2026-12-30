@@ -1,6 +1,7 @@
 package com.tvd12.ezyhttp.server.jetty.test;
 
 import com.tvd12.ezyhttp.core.constant.ContentTypes;
+import com.tvd12.ezyhttp.core.exception.HttpBadRequestException;
 import com.tvd12.ezyhttp.server.jetty.BufferedBodyJettyRequest;
 import com.tvd12.test.assertion.Asserts;
 import com.tvd12.test.reflect.FieldUtil;
@@ -10,6 +11,7 @@ import org.testng.annotations.Test;
 import javax.servlet.MultipartConfigElement;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.Part;
+import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
@@ -140,12 +142,35 @@ public class BufferedBodyJettyRequestTest {
         Throwable e = Asserts.assertThrows(sut::getParameterMap);
 
         // then
-        Asserts.assertEqualsType(e, IllegalStateException.class);
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Map<String, String> data = ((HttpBadRequestException) e).getData();
         Asserts.assertEquals(
-            e.getMessage(),
-            "read multipart parameters error"
+            data,
+            Collections.singletonMap("multipart", "invalid")
         );
         Asserts.assertNotNull(e.getCause());
+    }
+
+    @Test
+    public void incompleteMultipartRequestTest() {
+        // given
+        BufferedBodyJettyRequest sut = new BufferedBodyJettyRequest(
+            newMultipartRequest(null, null),
+            "abc".getBytes(StandardCharsets.UTF_8),
+            -1
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(() -> sut.getParameter("a"));
+
+        // then
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
+        Map<String, String> data = ((HttpBadRequestException) e).getData();
+        Asserts.assertEquals(
+            data,
+            Collections.singletonMap("multipart", "invalid")
+        );
+        Asserts.assertEqualsType(e.getCause(), IOException.class);
     }
 
     @Test
