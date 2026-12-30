@@ -48,6 +48,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.mockito.Mockito.*;
@@ -989,6 +990,26 @@ public class HttpClientProxyTest extends BaseTest {
             FieldUtil.getFieldValue(client, "defaultUserAgent"),
             customUserAgent
         );
+    }
+
+    @Test
+    public void destroyStopsThreadPoolTest() {
+        // given
+        HttpClientProxy sut = HttpClientProxy.builder()
+            .requestQueueCapacity(1)
+            .threadPoolSize(1)
+            .autoStart(true)
+            .build();
+
+        // when
+        sut.destroy();
+
+        // then
+        ExecutorService executorService = FieldUtil.getFieldValue(
+            sut,
+            "executorService"
+        );
+        Asserts.assertTrue(executorService.isShutdown());
     }
 
     @Test

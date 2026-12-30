@@ -29,7 +29,7 @@ import static com.tvd12.ezyfox.util.EzyProcessor.processWithException;
 
 public class HttpClientProxy
     extends EzyLoggable
-    implements EzyStartable, EzyStoppable, EzyCloseable {
+    implements EzyStartable, EzyStoppable, EzyCloseable, EzyDestroyable {
 
     protected volatile boolean active;
     protected final HttpClient client;
@@ -85,6 +85,11 @@ public class HttpClientProxy
     @Override
     public void stop() {
         EzyProcessor.processWithLogException(this::close);
+    }
+
+    @Override
+    public void destroy() {
+        this.stop();
     }
 
     @Override

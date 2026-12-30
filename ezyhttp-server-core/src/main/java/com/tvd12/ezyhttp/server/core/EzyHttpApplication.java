@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static com.tvd12.ezyfox.util.EzyProcessor.processWithLogException;
 import static com.tvd12.ezyhttp.server.core.util.EzyConfigurationAfterApplicationReadyAnnotations.sortConfigurationAfterApplicationReadyObjects;
 
 @Getter
@@ -101,6 +102,11 @@ public class EzyHttpApplication
 
     @Override
     public void stop() {
+        Object entry = applicationContext
+            .getAnnotatedSingleton(ApplicationBootstrap.class);
+        if (entry instanceof EzyStoppable) {
+            processWithLogException(((EzyStoppable) entry)::stop);
+        }
         applicationContext.destroy();
     }
 

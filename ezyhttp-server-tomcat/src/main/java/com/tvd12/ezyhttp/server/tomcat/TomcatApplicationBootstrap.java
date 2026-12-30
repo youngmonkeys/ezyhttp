@@ -310,9 +310,11 @@ public class TomcatApplicationBootstrap
     @Override
     public void stop() {
         if (tomcat != null) {
+            processWithLogException(tomcat::stop);
             processWithLogException(tomcat::destroy);
         }
         if (managementTomcat != null) {
+            processWithLogException(managementTomcat::stop);
             processWithLogException(managementTomcat::destroy);
         }
     }
