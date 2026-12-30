@@ -17,9 +17,21 @@ import java.util.*;
 
 public class DefaultStringDeserializer implements StringDeserializer {
 
+    protected final int maxArrayLength;
     protected final Map<Class<?>, StringMapper> mappers;
 
+    public static final String MAX_ARRAY_LENGTH_KEY =
+        "ezyhttp.string_deserializer.max_array_length";
+    public static final int DEFAULT_MAX_ARRAY_LENGTH = 10_000;
+    public static final int MAX_NUMBER_LENGTH = 1000;
+    private static final int MAX_ERROR_VALUE_LENGTH = 100;
+
     public DefaultStringDeserializer() {
+        this(Integer.getInteger(MAX_ARRAY_LENGTH_KEY, DEFAULT_MAX_ARRAY_LENGTH));
+    }
+
+    public DefaultStringDeserializer(int maxArrayLength) {
+        this.maxArrayLength = maxArrayLength;
         this.mappers = defaultMappers();
     }
 
@@ -59,7 +71,8 @@ public class DefaultStringDeserializer implements StringDeserializer {
             return (T) mapper.apply(value);
         } catch (Exception e) {
             throw new IOException(
-                "can't deserialize value: " + value + " to: " + outType.getName(),
+                "can't deserialize value: " + toErrorValue(value) +
+                    " to: " + outType.getName(),
                 e
             );
         }
@@ -148,9 +161,25 @@ public class DefaultStringDeserializer implements StringDeserializer {
         map.put(LocalDate.class, v -> v != null ? EzyDates.parseDate(v) : null);
         map.put(LocalTime.class, v -> v != null ? EzyDates.parseTime(v) : null);
         map.put(LocalDateTime.class, v -> v != null ? EzyDates.parseDateTime(v) : null);
-        map.put(BigInteger.class, v -> v != null ? new BigInteger(v) : null);
-        map.put(BigDecimal.class, v -> v != null ? new BigDecimal(v) : null);
+        map.put(BigInteger.class, v -> v != null ? new BigInteger(checkNumberLength(v)) : null);
+        map.put(BigDecimal.class, v -> v != null ? new BigDecimal(checkNumberLength(v)) : null);
         return map;
+    }
+
+    private static String checkNumberLength(String value) {
+        if (value.length() > MAX_NUMBER_LENGTH) {
+            throw new IllegalArgumentException(
+                "number is too long: " + value.length() +
+                    " characters > " + MAX_NUMBER_LENGTH
+            );
+        }
+        return value;
+    }
+
+    private static String toErrorValue(String value) {
+        return value == null || value.length() <= MAX_ERROR_VALUE_LENGTH
+            ? value
+            : value.substring(0, MAX_ERROR_VALUE_LENGTH) + "...";
     }
 
     // =============== array, collection ===============
@@ -158,11 +187,28 @@ public class DefaultStringDeserializer implements StringDeserializer {
         if (EzyStrings.isEmpty(value)) {
             return new String[0];
         }
+        checkArrayLength(value);
         String[] array = value.split(",");
         for (int i = 0; i < array.length; ++i) {
             array[i] = array[i].trim();
         }
         return array;
+    }
+
+    private void checkArrayLength(String value) {
+        if (maxArrayLength < 0) {
+            return;
+        }
+        int length = 1;
+        int index = value.indexOf(',');
+        while (index >= 0) {
+            if (++length > maxArrayLength) {
+                throw new IllegalArgumentException(
+                    "array has too many items > " + maxArrayLength
+                );
+            }
+            index = value.indexOf(',', index + 1);
+        }
     }
 
     protected List<String> stringToList(String value) {

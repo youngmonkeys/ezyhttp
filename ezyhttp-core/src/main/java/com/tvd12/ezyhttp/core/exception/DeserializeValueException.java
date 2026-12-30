@@ -12,6 +12,8 @@ public class DeserializeValueException extends IOException {
     public final Object value;
     public final Class<?> outType;
 
+    private static final int MAX_MESSAGE_VALUE_LENGTH = 100;
+
     public DeserializeValueException(
         String valueName,
         Object value,
@@ -30,8 +32,13 @@ public class DeserializeValueException extends IOException {
     }
 
     private static String valueToString(Object value) {
-        return value != null
-            ? value + "(" + value.getClass().getSimpleName() + ")"
-            : "null";
+        if (value == null) {
+            return "null";
+        }
+        String string = String.valueOf(value);
+        if (string.length() > MAX_MESSAGE_VALUE_LENGTH) {
+            string = string.substring(0, MAX_MESSAGE_VALUE_LENGTH) + "...";
+        }
+        return string + "(" + value.getClass().getSimpleName() + ")";
     }
 }
