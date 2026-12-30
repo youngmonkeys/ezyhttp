@@ -27,6 +27,7 @@ public final class GraphQLSchemaParser {
     public static final int DEFAULT_MAX_QUERY_DEPTH = 20;
     public static final int DEFAULT_MAX_QUERY_FIELDS = 2_000;
     public static final int DEFAULT_MAX_QUERY_DEFINITIONS = 20;
+    public static final int MAX_OPERATION_NAME_LENGTH = 256;
     private static final String VARIABLE_PLACEHOLDER_FIELD =
         "__ezyhttp_graphql_variable__";
 
@@ -85,6 +86,7 @@ public final class GraphQLSchemaParser {
             return parseQuery(queryToParse, variables);
         }
         validateQueryLength(queryToParse);
+        validateOperationNameLength(operationName);
         String standardized = standardizeKeepOperationNames(queryToParse);
         String selectionSet = extractNamedOperation(standardized, operationName);
         if (selectionSet == null) {
@@ -273,6 +275,15 @@ public final class GraphQLSchemaParser {
         if (query != null && query.length() > maxQueryLength) {
             throw newLimitExceededException(
                 "query length exceeds the limit: " + maxQueryLength
+            );
+        }
+    }
+
+    private void validateOperationNameLength(String operationName) {
+        if (operationName.length() > MAX_OPERATION_NAME_LENGTH) {
+            throw newLimitExceededException(
+                "operation name length exceeds the limit: " +
+                    MAX_OPERATION_NAME_LENGTH
             );
         }
     }

@@ -2147,4 +2147,55 @@ public class GraphQLSchemaParserTest {
             Arrays.toString(new int[] {-1, 3, -1, -1, -1})
         );
     }
+
+    @Test
+    public void parseQueryWithOperationNameAtMaxLengthTest() {
+        // given
+        GraphQLSchemaParser instance = new GraphQLSchemaParser(new ObjectMapper());
+        String operationName = String.join(
+            "",
+            Collections.nCopies(GraphQLSchemaParser.MAX_OPERATION_NAME_LENGTH, "a")
+        );
+
+        // when
+        GraphQLSchema schema = instance.parseQuery(
+            "query " + operationName + "{me{name}}",
+            operationName,
+            Collections.emptyMap()
+        );
+
+        // then
+        Asserts.assertEquals(schema.getQueryDefinitions().size(), 1);
+        Asserts.assertEquals(
+            schema.getQueryDefinitions().get(0).getName(),
+            "me"
+        );
+    }
+
+    @Test
+    public void parseQueryWithTooLongOperationNameTest() {
+        // given
+        GraphQLSchemaParser instance = new GraphQLSchemaParser(new ObjectMapper());
+        String operationName = String.join(
+            "",
+            Collections.nCopies(GraphQLSchemaParser.MAX_OPERATION_NAME_LENGTH + 1, "a")
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.parseQuery(
+                "query " + operationName + "{me{name}}",
+                operationName,
+                Collections.emptyMap()
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+        List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+        Asserts.assertEquals(
+            errors.get(0).getMessage(),
+            "operation name length exceeds the limit: 256"
+        );
+    }
 }

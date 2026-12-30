@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Collections;
 import java.util.Date;
 
 public class ObjectMapperBuilderTest {
@@ -300,5 +301,25 @@ public class ObjectMapperBuilderTest {
 
         // then
         Asserts.assertEquals(BigDecimal.valueOf(12345.6), actual);
+    }
+
+    @Test
+    public void tooLongDateTest() {
+        // given
+        String value = "\"" + String.join("", Collections.nCopies(101, "9")) + "\"";
+
+        // when
+        Throwable e1 = Asserts.assertThrows(() ->
+            sut.readValue(value, Date.class)
+        );
+        Throwable e2 = Asserts.assertThrows(() ->
+            sut.readValue(value, Instant.class)
+        );
+
+        // then
+        Asserts.assertTrue(e1 instanceof IOException);
+        Asserts.assertTrue(e1.getMessage().contains("date is too long"));
+        Asserts.assertTrue(e2 instanceof IOException);
+        Asserts.assertTrue(e2.getMessage().contains("date is too long"));
     }
 }
