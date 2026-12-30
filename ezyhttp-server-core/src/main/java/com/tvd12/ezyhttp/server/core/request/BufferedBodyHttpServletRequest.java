@@ -2,6 +2,7 @@ package com.tvd12.ezyhttp.server.core.request;
 
 import com.tvd12.ezyfox.io.EzyStrings;
 import com.tvd12.ezyhttp.core.constant.ContentTypes;
+import com.tvd12.ezyhttp.core.exception.HttpBadRequestException;
 
 import javax.servlet.ReadListener;
 import javax.servlet.ServletInputStream;
@@ -173,8 +174,8 @@ public class BufferedBodyHttpServletRequest extends HttpServletRequestWrapper {
             }
             ++parameterCount;
             if (maxParameterCount >= 0 && parameterCount > maxParameterCount) {
-                throw new IllegalStateException(
-                    "form with too many parameters > " + maxParameterCount
+                throw new HttpBadRequestException(
+                    Collections.singletonMap("parameters", "tooMany")
                 );
             }
             String value = index < 0

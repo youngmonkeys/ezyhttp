@@ -1,6 +1,7 @@
 package com.tvd12.ezyhttp.server.core.test.request;
 
 import com.tvd12.ezyhttp.core.constant.ContentTypes;
+import com.tvd12.ezyhttp.core.exception.HttpBadRequestException;
 import com.tvd12.ezyhttp.server.core.request.BufferedBodyHttpServletRequest;
 import com.tvd12.test.assertion.Asserts;
 import com.tvd12.test.reflect.FieldUtil;
@@ -161,7 +162,7 @@ public class BufferedBodyHttpServletRequestTest {
         Throwable e = Asserts.assertThrows(sut::getParameterMap);
 
         // then
-        Asserts.assertEqualsType(e, IllegalStateException.class);
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
     }
 
     @Test
@@ -183,8 +184,8 @@ public class BufferedBodyHttpServletRequestTest {
         Throwable e2 = Asserts.assertThrows(withoutValues::getParameterMap);
 
         // then
-        Asserts.assertEqualsType(e1, IllegalStateException.class);
-        Asserts.assertEqualsType(e2, IllegalStateException.class);
+        Asserts.assertEqualsType(e1, HttpBadRequestException.class);
+        Asserts.assertEqualsType(e2, HttpBadRequestException.class);
     }
 
     @Test
@@ -200,7 +201,7 @@ public class BufferedBodyHttpServletRequestTest {
         Throwable e = Asserts.assertThrows(sut::getParameterMap);
 
         // then
-        Asserts.assertEqualsType(e, IllegalStateException.class);
+        Asserts.assertEqualsType(e, HttpBadRequestException.class);
     }
 
     @Test
