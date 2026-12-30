@@ -372,33 +372,6 @@ public class SimpleRequestArguments implements RequestArguments {
         this.parametersLoaded = false;
         this.parametersContentAccessible = false;
         this.headersLoaded = false;
-        if (arguments != null) {
-            arguments.clear();
-        }
-        if (headerList != null) {
-            headerList.clear();
-        }
-        if (headerMap != null) {
-            headerMap.clear();
-        }
-        if (parameterList != null) {
-            parameterList.clear();
-        }
-        if (parameterMap != null) {
-            parameterMap.clear();
-        }
-        if (cookieMap != null) {
-            cookieMap.clear();
-        }
-        if (pathVariableList != null) {
-            pathVariableList.clear();
-        }
-        if (pathVariableMap != null) {
-            pathVariableMap.clear();
-        }
-        if (redirectionAttributes != null) {
-            redirectionAttributes.clear();
-        }
         this.arguments = null;
         this.headerList = null;
         this.headerMap = null;

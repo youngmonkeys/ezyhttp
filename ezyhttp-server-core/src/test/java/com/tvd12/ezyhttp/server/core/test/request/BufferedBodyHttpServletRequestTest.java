@@ -1,5 +1,6 @@
 package com.tvd12.ezyhttp.server.core.test.request;
 
+import com.tvd12.ezyhttp.core.constant.ContentTypes;
 import com.tvd12.ezyhttp.server.core.request.BufferedBodyHttpServletRequest;
 import com.tvd12.test.assertion.Asserts;
 import org.testng.annotations.Test;
@@ -10,6 +11,8 @@ import javax.servlet.http.HttpServletRequest;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.Map;
 
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -116,6 +119,120 @@ public class BufferedBodyHttpServletRequestTest {
 
         // then
         verify(readListener, times(1)).onError(exception);
+    }
+
+    @Test
+    public void getParametersWithinLimitTest() {
+        // given
+        BufferedBodyHttpServletRequest sut = newFormRequest(
+            "q=1&a=0",
+            "&a=1&&a=x%20y&=ignored&b&c=&",
+            6
+        );
+
+        // when
+        Map<String, String[]> parameters = sut.getParameterMap();
+
+        // then
+        Asserts.assertEquals(
+            String.join(",", parameters.keySet()),
+            "q,a,b,c"
+        );
+        Asserts.assertEquals(
+            String.join(",", parameters.get("a")),
+            "0,1,x y"
+        );
+        Asserts.assertEquals(sut.getParameter("q"), "1");
+        Asserts.assertEquals(sut.getParameter("b"), "");
+        Asserts.assertEquals(sut.getParameter("c"), "");
+    }
+
+    @Test
+    public void getParametersTooManyDistinctNamesTest() {
+        // given
+        BufferedBodyHttpServletRequest sut = newFormRequest(
+            null,
+            "a=1&b=2&c=3&d=4",
+            3
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(sut::getParameterMap);
+
+        // then
+        Asserts.assertEqualsType(e, IllegalStateException.class);
+    }
+
+    @Test
+    public void getParametersTooManySameNameTest() {
+        // given
+        BufferedBodyHttpServletRequest withValues = newFormRequest(
+            null,
+            "a=1&a=1&a=1&a=1",
+            3
+        );
+        BufferedBodyHttpServletRequest withoutValues = newFormRequest(
+            null,
+            "a&a&a&a",
+            3
+        );
+
+        // when
+        Throwable e1 = Asserts.assertThrows(withValues::getParameterMap);
+        Throwable e2 = Asserts.assertThrows(withoutValues::getParameterMap);
+
+        // then
+        Asserts.assertEqualsType(e1, IllegalStateException.class);
+        Asserts.assertEqualsType(e2, IllegalStateException.class);
+    }
+
+    @Test
+    public void getParametersTooManyInQueryStringAndBodyTest() {
+        // given
+        BufferedBodyHttpServletRequest sut = newFormRequest(
+            "a=1&b=2",
+            "a=3&b=4",
+            3
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(sut::getParameterMap);
+
+        // then
+        Asserts.assertEqualsType(e, IllegalStateException.class);
+    }
+
+    @Test
+    public void getParametersUnlimitedTest() {
+        // given
+        BufferedBodyHttpServletRequest sut = newFormRequest(
+            null,
+            String.join("&", Collections.nCopies(2000, "a=1")),
+            -1
+        );
+
+        // when
+        String[] values = sut.getParameterValues("a");
+
+        // then
+        Asserts.assertEquals(values.length, 2000);
+    }
+
+    private static BufferedBodyHttpServletRequest newFormRequest(
+        String queryString,
+        String body,
+        int maxParameterCount
+    ) {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getQueryString()).thenReturn(queryString);
+        when(request.getContentType()).thenReturn(
+            ContentTypes.APPLICATION_X_WWW_FORM_URLENCODED
+        );
+        return new BufferedBodyHttpServletRequest(
+            request,
+            body.getBytes(StandardCharsets.UTF_8),
+            maxParameterCount
+        );
     }
 
     private static BufferedBodyHttpServletRequest newRequest(String encoding) {

@@ -113,13 +113,12 @@ public class BufferedBodyHttpServletRequest extends HttpServletRequestWrapper {
 
     private Map<String, String[]> decodeParameters() {
         Map<String, List<String>> valuesByName = new LinkedHashMap<>();
-        decodeInto(valuesByName, getQueryString());
+        int parameterCount = decodeInto(valuesByName, getQueryString(), 0);
         if (isFormUrlEncoded()) {
-            decodeInto(valuesByName, new String(body, bodyCharset()));
-        }
-        if (maxParameterCount >= 0 && valuesByName.size() > maxParameterCount) {
-            throw new IllegalStateException(
-                "form with too many keys > " + maxParameterCount
+            decodeInto(
+                valuesByName,
+                new String(body, bodyCharset()),
+                parameterCount
             );
         }
         Map<String, String[]> answer = new LinkedHashMap<>();
@@ -147,20 +146,36 @@ public class BufferedBodyHttpServletRequest extends HttpServletRequestWrapper {
         }
     }
 
-    private static void decodeInto(
+    private int decodeInto(
         Map<String, List<String>> valuesByName,
-        String data
+        String data,
+        int currentParameterCount
     ) {
+        int parameterCount = currentParameterCount;
         if (isBlank(data)) {
-            return;
+            return parameterCount;
         }
-        for (String keyValue : data.split("&")) {
+        int length = data.length();
+        int start = 0;
+        while (start < length) {
+            int end = data.indexOf('&', start);
+            if (end < 0) {
+                end = length;
+            }
+            String keyValue = data.substring(start, end);
+            start = end + 1;
             int index = keyValue.indexOf('=');
             String name = decode(
                 index < 0 ? keyValue : keyValue.substring(0, index)
             );
             if (name.isEmpty()) {
                 continue;
+            }
+            ++parameterCount;
+            if (maxParameterCount >= 0 && parameterCount > maxParameterCount) {
+                throw new IllegalStateException(
+                    "form with too many parameters > " + maxParameterCount
+                );
             }
             String value = index < 0
                 ? EMPTY_STRING
@@ -169,6 +184,7 @@ public class BufferedBodyHttpServletRequest extends HttpServletRequestWrapper {
                 .computeIfAbsent(name, k -> new ArrayList<>())
                 .add(value);
         }
+        return parameterCount;
     }
 
     private static String decode(String value) {
