@@ -27,7 +27,12 @@ public class DefaultStringDeserializer implements StringDeserializer {
     private static final int MAX_ERROR_VALUE_LENGTH = 100;
 
     public DefaultStringDeserializer() {
-        this(Integer.getInteger(MAX_ARRAY_LENGTH_KEY, DEFAULT_MAX_ARRAY_LENGTH));
+        this(
+            Integer.getInteger(
+                MAX_ARRAY_LENGTH_KEY,
+                DEFAULT_MAX_ARRAY_LENGTH
+            )
+        );
     }
 
     public DefaultStringDeserializer(int maxArrayLength) {
