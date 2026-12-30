@@ -118,4 +118,38 @@ public final class HttpServletRequests {
         }
         return value;
     }
+
+    public static String getHeaderOrCookieValue(
+        HttpServletRequest request,
+        String... names
+    ) {
+        for (String name : names) {
+            String value = request.getHeader(name);
+            if (isBlank(value)) {
+                value = getCookieValue(request, name);
+            }
+            if (isNotBlank(value)) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private static String getCookieValue(
+        HttpServletRequest request,
+        String name
+    ) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return null;
+        }
+        for (Cookie cookie : cookies) {
+            if (cookie.getName().equals(name)
+                && isNotBlank(cookie.getValue())
+            ) {
+                return cookie.getValue();
+            }
+        }
+        return null;
+    }
 }
