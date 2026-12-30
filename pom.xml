@@ -68,7 +68,7 @@
         <javax.servlet.version>4.0.1</javax.servlet.version>
         <jetty.version>9.4.58.v20250814</jetty.version>
         <tomcat.version>9.0.125</tomcat.version>
-        <thymeleaf.version>3.1.7.RELEASE</thymeleaf.version>
+        <thymeleaf.version>3.1.8.RELEASE</thymeleaf.version>
         <layout.dialect.version>3.4.0</layout.dialect.version>
     </properties>
 
