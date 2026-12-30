@@ -13,6 +13,7 @@ import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 import org.thymeleaf.context.IContext;
 import org.thymeleaf.dialect.IDialect;
+import org.thymeleaf.exceptions.TemplateProcessingException;
 import org.thymeleaf.standard.StandardDialect;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.StringTemplateResolver;
@@ -83,10 +84,16 @@ public class ThymeleafViewContext implements ViewContext {
 
     @Override
     public String renderHtml(Object context, View view) {
-        return contentTemplateEngine.process(
-            view.getTemplate(),
-            (IContext) context
-        );
+        try {
+            return contentTemplateEngine.process(
+                view.getTemplate(),
+                (IContext) context
+            );
+        } catch (StackOverflowError e) {
+            throw new TemplateProcessingException(
+                "Content template is nested too deeply"
+            );
+        }
     }
 
     @Override

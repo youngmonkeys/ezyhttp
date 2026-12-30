@@ -9,6 +9,7 @@ import com.tvd12.test.assertion.Asserts;
 import com.tvd12.test.reflect.MethodInvoker;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
+import org.thymeleaf.exceptions.TemplateProcessingException;
 import org.thymeleaf.standard.expression.IStandardVariableExpression;
 import org.thymeleaf.standard.expression.IStandardVariableExpressionEvaluator;
 import org.thymeleaf.standard.expression.StandardExpressionExecutionContext;
@@ -17,6 +18,7 @@ import java.util.Arrays;
 import java.util.Collections;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 public class ThymeleafContentExpressionEvaluatorTest {
@@ -112,6 +114,107 @@ public class ThymeleafContentExpressionEvaluatorTest {
         // then
         Asserts.assertNotNull(e);
         Asserts.assertFalse(isForbiddenException(e));
+    }
+
+    @DataProvider
+    public Object[][] nestedExpressions() {
+        return new Object[][] {
+            {repeat("(", 50) + "1" + repeat(")", 50), "1"},
+            {repeat("!", 98) + "true", "true"},
+            {"'" + repeat("(", 200) + "'", repeat("(", 200)},
+            {"'\\'" + repeat("[", 200) + "'", "'" + repeat("[", 200)},
+            {"1" + repeat(" + 1", 500), "501"}
+        };
+    }
+
+    @Test(dataProvider = "nestedExpressions")
+    public void evaluateNestedExpressionTest(
+        String expression,
+        String expected
+    ) {
+        // given
+        // when
+        String actual = viewContext.renderHtml(
+            newView("<p th:utext=\"${" + expression + "}\"></p>", "")
+        );
+
+        // then
+        Asserts.assertEquals(actual, "<p>" + expected + "</p>");
+    }
+
+    @DataProvider
+    public Object[][] tooComplexExpressions() {
+        return new Object[][] {
+            {repeat("(", 51) + "1" + repeat(")", 51), "bracket depth"},
+            {repeat("(", 4000) + "1" + repeat(")", 4000), "bracket depth"},
+            {repeat("{", 51) + "1" + repeat("}", 51), "bracket depth"},
+            {repeat("user[", 51) + "1" + repeat("]", 51), "bracket depth"},
+            {repeat("!", 200) + "true", "node depth"},
+            {repeat("true ? 1 : ", 200) + "1", "node depth"},
+            {repeat("!", 9000) + "true", "nested too deeply"},
+            {"1" + repeat(" + 1", 5000), "length"}
+        };
+    }
+
+    @Test(dataProvider = "tooComplexExpressions")
+    public void evaluateTooComplexExpressionTest(
+        String expressionText,
+        String reason
+    ) {
+        // given
+        IStandardVariableExpressionEvaluator evaluator =
+            mock(IStandardVariableExpressionEvaluator.class);
+        IStandardVariableExpression expression =
+            mock(IStandardVariableExpression.class);
+        when(expression.getExpression()).thenReturn(expressionText);
+        ThymeleafContentExpressionEvaluator sut =
+            new ThymeleafContentExpressionEvaluator(evaluator);
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            sut.evaluate(
+                null,
+                expression,
+                StandardExpressionExecutionContext.NORMAL
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, TemplateProcessingException.class);
+        Asserts.assertTrue(
+            e.getMessage().startsWith(
+                "Expression is too complex in content template: " + reason
+            )
+        );
+        verifyNoMoreInteractions(evaluator);
+    }
+
+    @Test
+    public void renderTooDeeplyNestedTemplateTest() {
+        // given
+        String template = "<p th:text=\"" +
+            repeat("(", 20000) + "1" + repeat(")", 20000) +
+            "\"></p>";
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            viewContext.renderHtml(newView(template, ""))
+        );
+
+        // then
+        Asserts.assertEqualsType(e, TemplateProcessingException.class);
+        Asserts.assertEquals(
+            e.getMessage(),
+            "Content template is nested too deeply"
+        );
+        Asserts.assertEquals(
+            viewContext.renderHtml(newView("<p>[[${name}]]</p>", "")),
+            "<p>Dzung</p>"
+        );
+    }
+
+    private static String repeat(String value, int times) {
+        return String.join("", Collections.nCopies(times, value));
     }
 
     @Test
