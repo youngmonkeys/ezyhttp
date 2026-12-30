@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class JettySlowRequestBodyTest {
@@ -164,6 +165,112 @@ public class JettySlowRequestBodyTest {
         } catch (Exception ignored) {
             // the server closed the connection
         }
+    }
+
+    @Test
+    public void slowFormBodiesDoNotBlockOtherRequestsTest() throws Exception {
+        // given
+        List<Socket> slowSockets = new ArrayList<>();
+        try {
+            for (int i = 0; i < SLOW_CONNECTIONS; ++i) {
+                slowSockets.add(openSlowFormRequest());
+            }
+            Thread.sleep(200);
+
+            // when
+            long startTime = System.currentTimeMillis();
+            Response response = HttpCall.get(
+                baseUrl + "/limit/ping",
+                Collections.emptyMap()
+            );
+            long elapsed = System.currentTimeMillis() - startTime;
+
+            // then
+            Assert.assertEquals(response.status, 200, response.toString());
+            Assert.assertTrue(response.body.contains("pong"), response.toString());
+            Assert.assertTrue(elapsed < REQUEST_BODY_TIMEOUT, "elapsed: " + elapsed);
+        } finally {
+            closeAll(slowSockets);
+        }
+    }
+
+    @Test
+    public void slowFormBodyTimedOutTest() throws Exception {
+        // given
+        try (Socket socket = openSlowFormRequest()) {
+            Thread trickleThread = new Thread(() -> trickle(socket));
+            trickleThread.setDaemon(true);
+            trickleThread.start();
+
+            // when
+            long startTime = System.currentTimeMillis();
+            String statusLine = readStatusLine(socket);
+            long elapsed = System.currentTimeMillis() - startTime;
+            trickleThread.interrupt();
+
+            // then
+            Assert.assertNotNull(statusLine);
+            Assert.assertTrue(statusLine.contains(" 408"), statusLine);
+            Assert.assertTrue(elapsed < REQUEST_BODY_TIMEOUT * 3, "elapsed: " + elapsed);
+        }
+    }
+
+    @Test
+    public void slowMultipartBodiesDoNotBlockOtherRequestsTest() throws Exception {
+        // given
+        List<Socket> slowSockets = new ArrayList<>();
+        try {
+            for (int i = 0; i < SLOW_CONNECTIONS; ++i) {
+                slowSockets.add(openSlowMultipartRequest());
+            }
+            Thread.sleep(200);
+
+            // when
+            long startTime = System.currentTimeMillis();
+            Response response = HttpCall.get(
+                baseUrl + "/limit/ping",
+                Collections.emptyMap()
+            );
+            long elapsed = System.currentTimeMillis() - startTime;
+
+            // then
+            Assert.assertEquals(response.status, 200, response.toString());
+            Assert.assertTrue(response.body.contains("pong"), response.toString());
+            Assert.assertTrue(elapsed < REQUEST_BODY_TIMEOUT, "elapsed: " + elapsed);
+        } finally {
+            closeAll(slowSockets);
+        }
+    }
+
+    private Socket openSlowMultipartRequest() throws IOException {
+        Socket socket = new Socket("127.0.0.1", port);
+        socket.setSoTimeout(10000);
+        String partialBody = "--" + HttpCall.BOUNDARY + "\r\n" +
+            "Content-Disposition: form-data; name=\"folder\"\r\n\r\nav";
+        write(
+            socket,
+            "POST /limit/upload?folder=avatars HTTP/1.1\r\n" +
+                "Host: 127.0.0.1\r\n" +
+                "token: abc\r\n" +
+                "Content-Type: " + HttpCall.multipartContentType() + "\r\n" +
+                "Content-Length: 16000\r\n\r\n" +
+                partialBody
+        );
+        return socket;
+    }
+
+    private Socket openSlowFormRequest() throws IOException {
+        Socket socket = new Socket("127.0.0.1", port);
+        socket.setSoTimeout(10000);
+        write(
+            socket,
+            "POST /limit/params HTTP/1.1\r\n" +
+                "Host: 127.0.0.1\r\n" +
+                "Content-Type: application/x-www-form-urlencoded\r\n" +
+                "Content-Length: 1048576\r\n\r\n" +
+                "who=mon"
+        );
+        return socket;
     }
 
     private Socket openSlowJsonRequest() throws IOException {

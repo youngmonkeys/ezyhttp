@@ -26,6 +26,7 @@ import com.tvd12.ezyhttp.server.core.manager.InterceptorManager;
 import com.tvd12.ezyhttp.server.core.manager.RequestHandlerManager;
 import com.tvd12.ezyhttp.server.core.manager.RequestURIManager;
 import com.tvd12.ezyhttp.server.core.request.BufferedBodyHttpServletRequest;
+import com.tvd12.ezyhttp.server.core.request.DeferredFormHttpServletRequest;
 import com.tvd12.ezyhttp.server.core.request.DeferredMultipartHttpServletRequest;
 import com.tvd12.ezyhttp.server.core.request.RedirectionAttributesCookieCodec;
 import com.tvd12.ezyhttp.server.core.request.RequestArguments;
@@ -59,6 +60,7 @@ import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 
+import static com.tvd12.ezyhttp.server.core.request.DeferredFormHttpServletRequest.isFormUrlEncodedRequest;
 import static com.tvd12.ezyhttp.server.core.request.DeferredMultipartHttpServletRequest.isMultipartRequest;
 
 public class BlockingServlet extends HttpServlet {
@@ -221,6 +223,8 @@ public class BlockingServlet extends HttpServlet {
     ) throws IOException {
         if (isMultipartRequest(request)) {
             request = new DeferredMultipartHttpServletRequest(request);
+        } else if (isFormUrlEncodedRequest(request)) {
+            request = new DeferredFormHttpServletRequest(request);
         }
         if (secureCookieEnable && request.isSecure()) {
             response = new SecureCookieHttpServletResponse(response);
@@ -319,6 +323,8 @@ public class BlockingServlet extends HttpServlet {
             if (acceptableRequest) {
                 if (request instanceof DeferredMultipartHttpServletRequest) {
                     ((DeferredMultipartHttpServletRequest) request).allowContentAccess();
+                } else if (request instanceof DeferredFormHttpServletRequest) {
+                    ((DeferredFormHttpServletRequest) request).allowContentAccess();
                 }
                 if (requestHandler.isAsync()) {
                     syncResponse = false;
@@ -371,22 +377,26 @@ public class BlockingServlet extends HttpServlet {
         HttpServletRequest request,
         RequestArguments arguments
     ) {
-        if (!requestBodyNonBlockingRead
-            || !(arguments instanceof SimpleRequestArguments)
-            || !request.isAsyncSupported()
-            || !hasRequestBody(request)
-        ) {
+        if (!isBodyBufferable(request, arguments)) {
             return false;
         }
         String contentType = ContentTypes.getContentType(request.getContentType());
         if (contentType == null) {
             return true;
         }
-        String trimmedContentType = contentType.trim();
-        return !ContentTypes.MULTIPART_FORM_DATA.equalsIgnoreCase(trimmedContentType)
-            && !ContentTypes.APPLICATION_X_WWW_FORM_URLENCODED.equalsIgnoreCase(
-                trimmedContentType
-            );
+        return !ContentTypes.MULTIPART_FORM_DATA.equalsIgnoreCase(
+            contentType.trim()
+        );
+    }
+
+    protected boolean isBodyBufferable(
+        HttpServletRequest request,
+        RequestArguments arguments
+    ) {
+        return requestBodyNonBlockingRead
+            && arguments instanceof SimpleRequestArguments
+            && request.isAsyncSupported()
+            && hasRequestBody(request);
     }
 
     private static boolean hasRequestBody(HttpServletRequest request) {
@@ -453,7 +463,7 @@ public class BlockingServlet extends HttpServlet {
         RequestHandler requestHandler,
         byte[] body
     ) {
-        HttpServletRequest request = new BufferedBodyHttpServletRequest(
+        HttpServletRequest request = newBufferedBodyRequest(
             arguments.getRequest(),
             body
         );
@@ -468,6 +478,13 @@ public class BlockingServlet extends HttpServlet {
         } catch (Exception e) {
             handleException(method, arguments, e);
         }
+    }
+
+    protected HttpServletRequest newBufferedBodyRequest(
+        HttpServletRequest request,
+        byte[] body
+    ) {
+        return new BufferedBodyHttpServletRequest(request, body);
     }
 
     protected ScheduledExecutorService newRequestBodyTimeoutScheduler() {

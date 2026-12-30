@@ -225,9 +225,10 @@ public class JettyApplicationBootstrap
                 cookieSameSite.trim()
             );
         }
-        ServletHolder servletHolder = new ServletHolder(
-            new JettyBlockingServlet(componentManager)
-        );
+        JettyBlockingServlet blockingServlet =
+            new JettyBlockingServlet(componentManager);
+        blockingServlet.setMaxRequestParameterCount(maxRequestParameterCount);
+        ServletHolder servletHolder = new ServletHolder(blockingServlet);
         servletHandler.addServlet(servletHolder, "/*");
         servletHolder
             .getRegistration()
