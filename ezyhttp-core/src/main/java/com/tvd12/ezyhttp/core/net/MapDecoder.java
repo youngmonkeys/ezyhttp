@@ -24,9 +24,20 @@ public final class MapDecoder {
         }
         String[] keyValues = string.split("&");
         for (String keyValue : keyValues) {
-            String[] kv = keyValue.split("=");
-            String key = URLDecoder.decode(kv[0], EzyStrings.UTF_8);
-            String value = URLDecoder.decode(kv[1], EzyStrings.UTF_8);
+            int index = keyValue.indexOf('=');
+            String key = URLDecoder.decode(
+                index < 0 ? keyValue : keyValue.substring(0, index),
+                EzyStrings.UTF_8
+            );
+            if (key.isEmpty()) {
+                continue;
+            }
+            String value = index < 0
+                ? EzyStrings.EMPTY_STRING
+                : URLDecoder.decode(
+                    keyValue.substring(index + 1),
+                    EzyStrings.UTF_8
+                );
             map.put(key, value);
         }
         return map;

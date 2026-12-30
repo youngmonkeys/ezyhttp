@@ -57,11 +57,12 @@ public class MultiValueMap {
             }
             String[] kvs = item.split(";");
             for (String kv : kvs) {
-                String[] strs = kv.split("=");
-                String key = strs[0].trim();
-                String value = strs.length <= 1
-                    ? kv.contains("=") ? "" : null
-                    : strs[1];
+                int index = kv.indexOf('=');
+                String key = (index < 0 ? kv : kv.substring(0, index)).trim();
+                if (key.isEmpty()) {
+                    continue;
+                }
+                String value = index < 0 ? null : kv.substring(index + 1);
                 map.put(key, value);
             }
         }
