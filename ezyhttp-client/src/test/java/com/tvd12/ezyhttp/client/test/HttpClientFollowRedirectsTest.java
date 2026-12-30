@@ -10,6 +10,7 @@ import com.tvd12.ezyhttp.core.constant.StatusCodes;
 import com.tvd12.ezyhttp.core.exception.HttpRequestException;
 import com.tvd12.ezyhttp.core.response.ResponseEntity;
 import com.tvd12.test.assertion.Asserts;
+import com.tvd12.test.reflect.MethodInvoker;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
@@ -19,11 +20,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 public class HttpClientFollowRedirectsTest {
 
@@ -200,6 +205,42 @@ public class HttpClientFollowRedirectsTest {
 
         // then
         assertDownloadRedirectException(e);
+    }
+
+    @Test
+    public void downloadWithoutRedirectWhenNotFollowRedirectsTest() throws Exception {
+        // given
+        HttpClient sut = newNotFollowRedirectsClient();
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+
+        // when
+        sut.download(targetUrl, outputStream);
+
+        // then
+        Asserts.assertEquals(
+            new String(outputStream.toByteArray(), StandardCharsets.UTF_8),
+            TARGET_BODY
+        );
+        Asserts.assertEquals(targetCalls.get(), 1);
+    }
+
+    @Test
+    public void checkDownloadRedirectWithErrorResponseTest() {
+        // given
+        HttpClient sut = newNotFollowRedirectsClient();
+        HttpURLConnection connection = mock(HttpURLConnection.class);
+
+        // when
+        MethodInvoker.create()
+            .object(sut)
+            .method("checkDownloadRedirect")
+            .param(HttpURLConnection.class, connection)
+            .param(String.class, redirectUrl)
+            .param(int.class, StatusCodes.BAD_REQUEST)
+            .invoke();
+
+        // then
+        verifyNoMoreInteractions(connection);
     }
 
     private HttpClient newNotFollowRedirectsClient() {

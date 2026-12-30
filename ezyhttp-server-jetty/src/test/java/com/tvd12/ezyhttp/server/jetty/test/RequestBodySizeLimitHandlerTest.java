@@ -20,6 +20,7 @@ public class RequestBodySizeLimitHandlerTest {
     private static final String JSON = "application/json";
     private static final String UPLOAD = "multipart/form-data; boundary=----abc";
     private static final int PAYLOAD_TOO_LARGE = 413;
+    private static final int REQUEST_TIMEOUT = 408;
     private static final long UNKNOWN_LENGTH = -1L;
     private static final long HUGE = 10L * 1024 * 1024 * 1024;
 
@@ -240,6 +241,24 @@ public class RequestBodySizeLimitHandlerTest {
         disabledLimits.verifyPassedAndWatched();
         enabledLimit.verifyPassedAndWatched();
         disabledLimits.watcher().readFrom(content(2048));
+    }
+
+    @Test
+    public void bodyReceivedAfterDeadlineRejectedTest() throws Exception {
+        Fixture fixture = new Fixture(1024, 16 * 1024, JSON, 10, 1);
+        fixture.handle();
+        HttpInput.Interceptor watcher = fixture.watcher();
+        Thread.sleep(20);
+
+        HttpInput.Content empty = content(0);
+        Asserts.assertTrue(watcher.readFrom(empty) == empty);
+        Throwable error = Asserts.assertThrows(() -> watcher.readFrom(content(10)));
+
+        Asserts.assertEqualsType(error, HttpRequestException.class);
+        Asserts.assertEquals(
+            ((HttpRequestException) error).getCode(),
+            REQUEST_TIMEOUT
+        );
     }
 
     private static class Fixture {

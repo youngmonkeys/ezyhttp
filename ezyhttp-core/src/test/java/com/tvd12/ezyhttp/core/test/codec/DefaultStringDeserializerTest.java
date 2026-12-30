@@ -1,6 +1,7 @@
 package com.tvd12.ezyhttp.core.test.codec;
 
 import com.tvd12.ezyhttp.core.codec.DefaultStringDeserializer;
+import com.tvd12.ezyhttp.core.codec.StringMapper;
 import com.tvd12.test.assertion.Asserts;
 import org.testng.annotations.Test;
 
@@ -9,6 +10,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class DefaultStringDeserializerTest {
@@ -148,6 +150,31 @@ public class DefaultStringDeserializerTest {
         Asserts.assertEquals(
             e2.getMessage(),
             "can't deserialize value: " + repeat("a", 100) + "... to: int"
+        );
+    }
+
+    @Test
+    public void nullValueInErrorMessageTest() {
+        // given
+        DefaultStringDeserializer sut = new DefaultStringDeserializer() {
+            @Override
+            protected Map<Class<?>, StringMapper> defaultMappers() {
+                Map<Class<?>, StringMapper> map = super.defaultMappers();
+                map.put(int.class, Integer::parseInt);
+                return map;
+            }
+        };
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            sut.deserialize(null, int.class)
+        );
+
+        // then
+        Asserts.assertEqualsType(e, IOException.class);
+        Asserts.assertEquals(
+            e.getMessage(),
+            "can't deserialize value: null to: int"
         );
     }
 

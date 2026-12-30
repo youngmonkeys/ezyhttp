@@ -3,6 +3,7 @@ package com.tvd12.ezyhttp.server.core.test.request;
 import com.tvd12.ezyhttp.core.constant.ContentTypes;
 import com.tvd12.ezyhttp.server.core.request.BufferedBodyHttpServletRequest;
 import com.tvd12.test.assertion.Asserts;
+import com.tvd12.test.reflect.FieldUtil;
 import org.testng.annotations.Test;
 
 import javax.servlet.ReadListener;
@@ -216,6 +217,143 @@ public class BufferedBodyHttpServletRequestTest {
 
         // then
         Asserts.assertEquals(values.length, 2000);
+    }
+
+    @Test
+    public void getParameterAccessorsTest() {
+        // given
+        BufferedBodyHttpServletRequest sut = newFormRequest(
+            "q=1",
+            "a=2&a=3",
+            -1
+        );
+
+        // when
+        String[] values = sut.getParameterValues("a");
+        values[0] = "changed";
+
+        // then
+        Asserts.assertEquals(
+            String.join(",", Collections.list(sut.getParameterNames())),
+            "q,a"
+        );
+        Asserts.assertEquals(
+            String.join(",", sut.getParameterValues("a")),
+            "2,3"
+        );
+        Asserts.assertNull(sut.getParameter("unknown"));
+        Asserts.assertNull(sut.getParameterValues("unknown"));
+    }
+
+    @Test
+    public void getParameterWithEmptyValuesTest() {
+        // given
+        BufferedBodyHttpServletRequest sut = newFormRequest(null, "", -1);
+        FieldUtil.setFieldValue(
+            sut,
+            "parameters",
+            Collections.singletonMap("a", new String[0])
+        );
+
+        // when
+        // then
+        Asserts.assertNull(sut.getParameter("a"));
+    }
+
+    @Test
+    public void getParametersIgnoreNotFormBodyTest() {
+        // given
+        HttpServletRequest jsonRequest = mock(HttpServletRequest.class);
+        when(jsonRequest.getQueryString()).thenReturn("q=1");
+        when(jsonRequest.getContentType()).thenReturn(
+            ContentTypes.APPLICATION_JSON
+        );
+        HttpServletRequest noContentTypeRequest = mock(HttpServletRequest.class);
+        when(noContentTypeRequest.getQueryString()).thenReturn("q=1");
+        byte[] body = "a=2".getBytes(StandardCharsets.UTF_8);
+
+        // when
+        Map<String, String[]> jsonParameters =
+            new BufferedBodyHttpServletRequest(jsonRequest, body)
+                .getParameterMap();
+        Map<String, String[]> noContentTypeParameters =
+            new BufferedBodyHttpServletRequest(noContentTypeRequest, body)
+                .getParameterMap();
+
+        // then
+        Asserts.assertEquals(
+            String.join(",", jsonParameters.keySet()),
+            "q"
+        );
+        Asserts.assertEquals(
+            String.join(",", noContentTypeParameters.keySet()),
+            "q"
+        );
+    }
+
+    @Test
+    public void getParametersByEncodingTest() {
+        // given
+        byte[] utf8Body = "a=\u00e0".getBytes(StandardCharsets.UTF_8);
+        byte[] latinBody = "a=\u00e0".getBytes(StandardCharsets.ISO_8859_1);
+
+        // when
+        String latinValue = newFormRequest("ISO-8859-1", latinBody)
+            .getParameter("a");
+        String unknownEncodingValue = newFormRequest("unknown-charset", utf8Body)
+            .getParameter("a");
+
+        // then
+        Asserts.assertEquals(latinValue, "\u00e0");
+        Asserts.assertEquals(unknownEncodingValue, "\u00e0");
+    }
+
+    @Test
+    public void getParameterInvalidEscapeTest() {
+        // given
+        BufferedBodyHttpServletRequest sut = newFormRequest(null, "a=%zz", -1);
+
+        // when
+        // then
+        Asserts.assertEquals(sut.getParameter("a"), "%zz");
+    }
+
+    @Test
+    public void getBodyTest() {
+        // given
+        byte[] body = BODY.getBytes(StandardCharsets.UTF_8);
+        ExposedBodyRequest sut = new ExposedBodyRequest(
+            mock(HttpServletRequest.class),
+            body
+        );
+
+        // when
+        // then
+        Asserts.assertTrue(sut.exposeBody() == body);
+    }
+
+    private static class ExposedBodyRequest
+        extends BufferedBodyHttpServletRequest {
+
+        ExposedBodyRequest(HttpServletRequest request, byte[] body) {
+            super(request, body);
+        }
+
+        byte[] exposeBody() {
+            return getBody();
+        }
+    }
+
+    private static BufferedBodyHttpServletRequest newFormRequest(
+        String encoding,
+        byte[] body
+    ) {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getCharacterEncoding()).thenReturn(encoding);
+        when(request.getContentType()).thenReturn(
+            ContentTypes.APPLICATION_X_WWW_FORM_URLENCODED
+        );
+        return new BufferedBodyHttpServletRequest(request, body);
     }
 
     private static BufferedBodyHttpServletRequest newFormRequest(

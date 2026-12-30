@@ -143,6 +143,43 @@ public class ThymeleafContentExpressionEvaluatorTest {
     }
 
     @DataProvider
+    public Object[][] quotedBracketExpressions() {
+        return new Object[][] {
+            {"\"" + repeat("(", 200) + "\""},
+            {"`" + repeat("[", 200) + "`"}
+        };
+    }
+
+    @Test(dataProvider = "quotedBracketExpressions")
+    public void evaluateQuotedBracketExpressionTest(String expressionText) {
+        // given
+        IStandardVariableExpressionEvaluator evaluator =
+            mock(IStandardVariableExpressionEvaluator.class);
+        IStandardVariableExpression expression =
+            mock(IStandardVariableExpression.class);
+        when(expression.getExpression()).thenReturn(expressionText);
+        when(
+            evaluator.evaluate(
+                null,
+                expression,
+                StandardExpressionExecutionContext.NORMAL
+            )
+        ).thenReturn("result");
+        ThymeleafContentExpressionEvaluator sut =
+            new ThymeleafContentExpressionEvaluator(evaluator);
+
+        // when
+        Object actual = sut.evaluate(
+            null,
+            expression,
+            StandardExpressionExecutionContext.NORMAL
+        );
+
+        // then
+        Asserts.assertEquals(actual, "result");
+    }
+
+    @DataProvider
     public Object[][] tooComplexExpressions() {
         return new Object[][] {
             {repeat("(", 51) + "1" + repeat(")", 51), "bracket depth"},
