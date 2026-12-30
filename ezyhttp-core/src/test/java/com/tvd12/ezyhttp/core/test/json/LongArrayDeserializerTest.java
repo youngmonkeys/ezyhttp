@@ -1,5 +1,6 @@
 package com.tvd12.ezyhttp.core.test.json;
 
+import java.io.IOException;
 import java.util.Collections;
 import java.util.Map;
 
@@ -7,6 +8,8 @@ import org.testng.annotations.Test;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.tvd12.ezyhttp.core.codec.DefaultStringDeserializer;
 import com.tvd12.ezyhttp.core.json.LongArrayDeserializer;
 import com.tvd12.test.assertion.Asserts;
 
@@ -39,6 +42,47 @@ public class LongArrayDeserializerTest {
 
         // then
         Asserts.assertEquals(value, new Value(new Long[]{1L, 2L, 3L}));
+    }
+
+    @Test
+    public void registeredByModuleTest() throws Exception {
+        // given
+        ObjectMapper sut = new ObjectMapper().registerModule(
+            new SimpleModule().addDeserializer(
+                Long[].class,
+                new LongArrayDeserializer()
+            )
+        );
+
+        // when
+        Long[] fromArray = sut.readValue("[1,null,3]", Long[].class);
+        Long[] fromEmptyArray = sut.readValue("[]", Long[].class);
+        Long[] fromString = sut.readValue("\"1, 2,3\"", Long[].class);
+
+        // then
+        Asserts.assertEquals(fromArray, new Long[]{1L, null, 3L});
+        Asserts.assertEquals(fromEmptyArray.length, 0);
+        Asserts.assertEquals(fromString, new Long[]{1L, 2L, 3L});
+    }
+
+    @Test
+    public void tooManyItemsInStringTest() {
+        // given
+        String items = String.join(
+            ",",
+            Collections.nCopies(
+                DefaultStringDeserializer.DEFAULT_MAX_ARRAY_LENGTH + 1,
+                "1"
+            )
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            objectMapper.readValue("{\"value\":\"" + items + "\"}", Value.class)
+        );
+
+        // then
+        Asserts.assertTrue(e instanceof IOException);
     }
 
     @AllArgsConstructor

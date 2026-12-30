@@ -25,6 +25,8 @@ public class ObjectMapperBuilder implements EzyBuilder<ObjectMapper> {
 
     private Consumer<ObjectMapper> decorator;
 
+    private static final int MAX_DATE_LENGTH = 100;
+
     @Override
     public ObjectMapper build() {
         ObjectMapper objectMapper = JacksonObjectMapperBuilder.newInstance()
@@ -52,6 +54,16 @@ public class ObjectMapperBuilder implements EzyBuilder<ObjectMapper> {
         return module;
     }
 
+    private static Date parseDate(String value) throws IOException {
+        if (value.length() > MAX_DATE_LENGTH) {
+            throw new IOException(
+                "date is too long: " + value.length() +
+                    " characters > " + MAX_DATE_LENGTH
+            );
+        }
+        return EzyDates.parse(value);
+    }
+
     public static class DateDeserialize extends StdDeserializer<Date> {
         private static final long serialVersionUID = -7550269143426341730L;
 
@@ -69,7 +81,7 @@ public class ObjectMapperBuilder implements EzyBuilder<ObjectMapper> {
                 if (isBlank(value)) {
                     return null;
                 }
-                return EzyDates.parse(value);
+                return parseDate(value);
             } else {
                 throw new IOException(
                     "can deserialize value: " + p.getValueAsString() + " to Date"
@@ -95,7 +107,7 @@ public class ObjectMapperBuilder implements EzyBuilder<ObjectMapper> {
                 if (isBlank(value)) {
                     return null;
                 }
-                return EzyDates.parse(value).toInstant();
+                return parseDate(value).toInstant();
             } else {
                 throw new IOException(
                     "can deserialize value: " + p.getValueAsString() + " to Instant"

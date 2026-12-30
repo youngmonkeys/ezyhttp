@@ -178,10 +178,13 @@ public class TomcatApplicationBootstrap
             cookieProcessor.setSameSiteCookies(cookieSameSite.trim());
             context.setCookieProcessor(cookieProcessor);
         }
+        TomcatBlockingServlet blockingServlet =
+            new TomcatBlockingServlet(componentManager);
+        blockingServlet.setMaxRequestParameterCount(maxRequestParameterCount);
         Wrapper wrapper = answer.addServlet(
             "",
             "Servlet",
-            new TomcatBlockingServlet(componentManager)
+            blockingServlet
         );
         wrapper.setAsyncSupported(true);
         String actualMultipartLocation = multipartLocation != null
@@ -310,9 +313,11 @@ public class TomcatApplicationBootstrap
     @Override
     public void stop() {
         if (tomcat != null) {
+            processWithLogException(tomcat::stop);
             processWithLogException(tomcat::destroy);
         }
         if (managementTomcat != null) {
+            processWithLogException(managementTomcat::stop);
             processWithLogException(managementTomcat::destroy);
         }
     }

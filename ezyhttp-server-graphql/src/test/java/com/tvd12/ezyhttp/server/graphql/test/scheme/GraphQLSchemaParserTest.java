@@ -471,7 +471,8 @@ public class GraphQLSchemaParserTest {
         Method method = GraphQLSchemaParser.class.getDeclaredMethod(
             "replaceVariablePlaceholders",
             Map.class,
-            Map.class
+            Map.class,
+            int.class
         );
         method.setAccessible(true);
 
@@ -479,7 +480,8 @@ public class GraphQLSchemaParserTest {
         method.invoke(
             instance,
             null,
-            Collections.singletonMap("id", 1)
+            Collections.singletonMap("id", 1),
+            0
         );
 
         // then
@@ -495,7 +497,8 @@ public class GraphQLSchemaParserTest {
         Method method = GraphQLSchemaParser.class.getDeclaredMethod(
             "replaceVariablePlaceholders",
             Map.class,
-            Map.class
+            Map.class,
+            int.class
         );
         method.setAccessible(true);
         Map<String, Object> arguments = EzyMapBuilder.mapBuilder()
@@ -506,7 +509,8 @@ public class GraphQLSchemaParserTest {
         method.invoke(
             instance,
             arguments,
-            null
+            null,
+            0
         );
 
         // then
@@ -528,7 +532,8 @@ public class GraphQLSchemaParserTest {
         Method method = GraphQLSchemaParser.class.getDeclaredMethod(
             "replaceVariablePlaceholders",
             Map.class,
-            Map.class
+            Map.class,
+            int.class
         );
         method.setAccessible(true);
         Map<String, Object> arguments = EzyMapBuilder.mapBuilder()
@@ -546,7 +551,8 @@ public class GraphQLSchemaParserTest {
         method.invoke(
             instance,
             arguments,
-            Collections.singletonMap("id", 1)
+            Collections.singletonMap("id", 1),
+            0
         );
 
         // then
@@ -568,7 +574,8 @@ public class GraphQLSchemaParserTest {
         Method method = GraphQLSchemaParser.class.getDeclaredMethod(
             "replaceVariablePlaceholders",
             Map.class,
-            Map.class
+            Map.class,
+            int.class
         );
         method.setAccessible(true);
         Map<String, Object> arguments = EzyMapBuilder.mapBuilder()
@@ -593,7 +600,8 @@ public class GraphQLSchemaParserTest {
         method.invoke(
             instance,
             arguments,
-            Collections.singletonMap("name", "Dzung")
+            Collections.singletonMap("name", "Dzung"),
+            0
         );
 
         // then
@@ -625,7 +633,8 @@ public class GraphQLSchemaParserTest {
         Method method = GraphQLSchemaParser.class.getDeclaredMethod(
             "replaceVariablePlaceholders",
             Map.class,
-            Map.class
+            Map.class,
+            int.class
         );
         method.setAccessible(true);
         Map<String, Object> arguments = EzyMapBuilder.mapBuilder()
@@ -648,7 +657,8 @@ public class GraphQLSchemaParserTest {
         method.invoke(
             instance,
             arguments,
-            Collections.singletonMap("name", "Dzung")
+            Collections.singletonMap("name", "Dzung"),
+            0
         );
 
         // then
@@ -677,7 +687,8 @@ public class GraphQLSchemaParserTest {
         Method method = GraphQLSchemaParser.class.getDeclaredMethod(
             "replaceVariablePlaceholders",
             Map.class,
-            Map.class
+            Map.class,
+            int.class
         );
         method.setAccessible(true);
         Map<String, Object> arguments = EzyMapBuilder.mapBuilder()
@@ -697,7 +708,8 @@ public class GraphQLSchemaParserTest {
         method.invoke(
             instance,
             arguments,
-            Collections.singletonMap("id", 1)
+            Collections.singletonMap("id", 1),
+            0
         );
 
         // then
@@ -724,7 +736,8 @@ public class GraphQLSchemaParserTest {
         Method method = GraphQLSchemaParser.class.getDeclaredMethod(
             "replaceVariablePlaceholders",
             Map.class,
-            Map.class
+            Map.class,
+            int.class
         );
         method.setAccessible(true);
         Map<String, Object> arguments = EzyMapBuilder.mapBuilder()
@@ -738,7 +751,8 @@ public class GraphQLSchemaParserTest {
         method.invoke(
             instance,
             arguments,
-            Collections.singletonMap("id", 1)
+            Collections.singletonMap("id", 1),
+            0
         );
 
         // then
@@ -2146,5 +2160,154 @@ public class GraphQLSchemaParserTest {
             Arrays.toString(answer),
             Arrays.toString(new int[] {-1, 3, -1, -1, -1})
         );
+    }
+
+    @Test
+    public void parseQueryWithOperationNameAtMaxLengthTest() {
+        // given
+        GraphQLSchemaParser instance = new GraphQLSchemaParser(new ObjectMapper());
+        String operationName = String.join(
+            "",
+            Collections.nCopies(GraphQLSchemaParser.MAX_OPERATION_NAME_LENGTH, "a")
+        );
+
+        // when
+        GraphQLSchema schema = instance.parseQuery(
+            "query " + operationName + "{me{name}}",
+            operationName,
+            Collections.emptyMap()
+        );
+
+        // then
+        Asserts.assertEquals(schema.getQueryDefinitions().size(), 1);
+        Asserts.assertEquals(
+            schema.getQueryDefinitions().get(0).getName(),
+            "me"
+        );
+    }
+
+    @Test
+    public void parseQueryWithTooLongOperationNameTest() {
+        // given
+        GraphQLSchemaParser instance = new GraphQLSchemaParser(new ObjectMapper());
+        String operationName = String.join(
+            "",
+            Collections.nCopies(GraphQLSchemaParser.MAX_OPERATION_NAME_LENGTH + 1, "a")
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.parseQuery(
+                "query " + operationName + "{me{name}}",
+                operationName,
+                Collections.emptyMap()
+            )
+        );
+
+        // then
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+        List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+        Asserts.assertEquals(
+            errors.get(0).getMessage(),
+            "operation name length exceeds the limit: 256"
+        );
+    }
+
+    @Test
+    public void parseQueryMergeSameNameFieldsTest() {
+        // given
+        GraphQLSchemaParser instance = new GraphQLSchemaParser(
+            new GraphQLObjectMapperFactory().newObjectMapper()
+        );
+        String query = "{me{friends(first: 1){id bank{id}} name " +
+            "friends{id name bank{code}}}}";
+
+        // when
+        GraphQLSchema schema = instance.parseQuery(query, Collections.emptyMap());
+
+        // then
+        GraphQLField me = schema.getQueryDefinitions().get(0);
+        Asserts.assertEquals(
+            me.toString(),
+            "me, [friends({first=1}), [id, [], bank, [id, [], code, []], " +
+                "name, []], name, []]"
+        );
+        Asserts.assertEquals(
+            me.getField("friends").getFields().size(),
+            3
+        );
+    }
+
+    @Test
+    public void parseQueryMergeManySameNameFieldsTest() {
+        // given
+        GraphQLSchemaParser instance = new GraphQLSchemaParser(new ObjectMapper());
+        String query = "{me{" +
+            String.join(" ", Collections.nCopies(900, "friends{id}")) +
+            "}}";
+
+        // when
+        GraphQLSchema schema = instance.parseQuery(query, Collections.emptyMap());
+
+        // then
+        GraphQLField me = schema.getQueryDefinitions().get(0);
+        Asserts.assertEquals(me.getFields().size(), 1);
+        Asserts.assertEquals(me.getField("friends").getFields().size(), 1);
+    }
+
+    @Test
+    public void parseQueryWithMaxVariableUsagesTest() {
+        // given
+        GraphQLSchemaParser instance = new GraphQLSchemaParser(
+            new GraphQLObjectMapperFactory().newObjectMapper()
+        );
+        String query = newVariableUsagesQuery(
+            GraphQLSchemaParser.MAX_VARIABLE_USAGES - 1
+        );
+
+        // when
+        GraphQLSchema schema = instance.parseQuery(
+            query,
+            Collections.singletonMap("v", 1)
+        );
+
+        // then
+        GraphQLField me = schema.getQueryDefinitions().get(0);
+        List<Object> values = me.getArgumentValue("a");
+        Asserts.assertEquals(
+            values.size(),
+            GraphQLSchemaParser.MAX_VARIABLE_USAGES - 1
+        );
+        Asserts.assertEquals(values.get(0), 1);
+    }
+
+    @Test
+    public void parseQueryWithTooManyVariableUsagesTest() {
+        // given
+        GraphQLSchemaParser instance = new GraphQLSchemaParser(
+            new GraphQLObjectMapperFactory().newObjectMapper()
+        );
+        String query = newVariableUsagesQuery(
+            GraphQLSchemaParser.MAX_VARIABLE_USAGES
+        );
+
+        // when
+        Throwable e = Asserts.assertThrows(() ->
+            instance.parseQuery(query, Collections.singletonMap("v", 1))
+        );
+
+        // then
+        Asserts.assertEqualsType(e, GraphQLObjectMapperException.class);
+        List<GraphQLError> errors = ((GraphQLObjectMapperException) e).getErrors();
+        Asserts.assertEquals(
+            errors.get(0).getMessage(),
+            "number of variable usages exceeds the limit: 1000"
+        );
+    }
+
+    private String newVariableUsagesQuery(int listUsages) {
+        return "{me(a: [" +
+            String.join(",", Collections.nCopies(listUsages, "$v")) +
+            "]){friends(b: $v){id}}}";
     }
 }

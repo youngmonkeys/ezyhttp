@@ -27,6 +27,8 @@ public final class GraphQLSchemaParser {
     public static final int DEFAULT_MAX_QUERY_DEPTH = 20;
     public static final int DEFAULT_MAX_QUERY_FIELDS = 2_000;
     public static final int DEFAULT_MAX_QUERY_DEFINITIONS = 20;
+    public static final int MAX_OPERATION_NAME_LENGTH = 256;
+    public static final int MAX_VARIABLE_USAGES = 1_000;
     private static final String VARIABLE_PLACEHOLDER_FIELD =
         "__ezyhttp_graphql_variable__";
 
@@ -85,6 +87,7 @@ public final class GraphQLSchemaParser {
             return parseQuery(queryToParse, variables);
         }
         validateQueryLength(queryToParse);
+        validateOperationNameLength(operationName);
         String standardized = standardizeKeepOperationNames(queryToParse);
         String selectionSet = extractNamedOperation(standardized, operationName);
         if (selectionSet == null) {
@@ -114,6 +117,7 @@ public final class GraphQLSchemaParser {
         int nameLength = 0;
         int fieldCount = 0;
         int queryDefinitionCount = 0;
+        int variableUsageCount = 0;
         char[] nameBuffer = new char[128];
         for (int i = 0; i < queryLength; ++i) {
             char ch = query.charAt(i);
@@ -159,8 +163,14 @@ public final class GraphQLSchemaParser {
                         arguments,
                         Map.class
                     );
-                    replaceVariablePlaceholders(argumentMap, variables);
+                    variableUsageCount = replaceVariablePlaceholders(
+                        argumentMap,
+                        variables,
+                        variableUsageCount
+                    );
                     childBuilder.arguments(argumentMap);
+                } catch (GraphQLObjectMapperException e) {
+                    throw e;
                 } catch (Exception e) {
                     throw new GraphQLObjectMapperException(
                         Collections.singletonList(
@@ -273,6 +283,15 @@ public final class GraphQLSchemaParser {
         if (query != null && query.length() > maxQueryLength) {
             throw newLimitExceededException(
                 "query length exceeds the limit: " + maxQueryLength
+            );
+        }
+    }
+
+    private void validateOperationNameLength(String operationName) {
+        if (operationName.length() > MAX_OPERATION_NAME_LENGTH) {
+            throw newLimitExceededException(
+                "operation name length exceeds the limit: " +
+                    MAX_OPERATION_NAME_LENGTH
             );
         }
     }
@@ -558,12 +577,14 @@ public final class GraphQLSchemaParser {
     }
 
     @SuppressWarnings("unchecked")
-    private void replaceVariablePlaceholders(
+    private int replaceVariablePlaceholders(
         Map<String, Object> arguments,
-        Map<String, Object> variables
+        Map<String, Object> variables,
+        int currentVariableUsageCount
     ) {
+        int variableUsageCount = currentVariableUsageCount;
         if (arguments == null || variables == null) {
-            return;
+            return variableUsageCount;
         }
         Deque<Object> stack = new ArrayDeque<>();
         stack.push(arguments);
@@ -574,6 +595,9 @@ public final class GraphQLSchemaParser {
                 for (Map.Entry<String, Object> entry : map.entrySet()) {
                     Object value = entry.getValue();
                     if (isVariablePlaceholder(value)) {
+                        variableUsageCount = increaseVariableUsageCount(
+                            variableUsageCount
+                        );
                         entry.setValue(getVariableValue(value, variables));
                     } else if (value instanceof Map || value instanceof List) {
                         stack.push(value);
@@ -585,6 +609,9 @@ public final class GraphQLSchemaParser {
                 for (int i = 0; i < size; ++i) {
                     Object value = list.get(i);
                     if (isVariablePlaceholder(value)) {
+                        variableUsageCount = increaseVariableUsageCount(
+                            variableUsageCount
+                        );
                         list.set(i, getVariableValue(value, variables));
                     } else if (value instanceof Map || value instanceof List) {
                         stack.push(value);
@@ -592,6 +619,18 @@ public final class GraphQLSchemaParser {
                 }
             }
         }
+        return variableUsageCount;
+    }
+
+    private int increaseVariableUsageCount(int variableUsageCount) {
+        int newVariableUsageCount = variableUsageCount + 1;
+        if (newVariableUsageCount > MAX_VARIABLE_USAGES) {
+            throw newLimitExceededException(
+                "number of variable usages exceeds the limit: " +
+                    MAX_VARIABLE_USAGES
+            );
+        }
+        return newVariableUsageCount;
     }
 
     private boolean isVariablePlaceholder(Object value) {

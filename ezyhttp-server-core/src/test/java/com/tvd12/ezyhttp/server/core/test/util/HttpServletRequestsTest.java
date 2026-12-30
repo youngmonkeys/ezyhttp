@@ -143,4 +143,151 @@ public class HttpServletRequestsTest extends BaseTest {
         verify(request, times(1)).getParameter("a");
         verify(request, times(0)).getCookies();
     }
+
+    @Test
+    public void getHeaderOrCookieValueHeaderFirstTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("a")).thenReturn("header");
+        when(request.getCookies()).thenReturn(
+            new Cookie[] {new Cookie("a", "cookie")}
+        );
+
+        // when
+        String actual = HttpServletRequests.getHeaderOrCookieValue(request, "a");
+
+        // then
+        Asserts.assertEquals(actual, "header");
+    }
+
+    @Test
+    public void getHeaderOrCookieValueFollowNameOrderTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("b")).thenReturn("header");
+        when(request.getCookies()).thenReturn(
+            new Cookie[] {new Cookie("a", "cookie")}
+        );
+
+        // when
+        String actual = HttpServletRequests.getHeaderOrCookieValue(
+            request,
+            "a",
+            "b"
+        );
+
+        // then
+        Asserts.assertEquals(actual, "cookie");
+    }
+
+    @Test
+    public void getHeaderOrCookieValueSkipBlankTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("a")).thenReturn("");
+        when(request.getHeader("b")).thenReturn(" ");
+        when(request.getCookies()).thenReturn(
+            new Cookie[] {
+                new Cookie("c", "other"),
+                new Cookie("b", ""),
+                new Cookie("b", "cookie")
+            }
+        );
+
+        // when
+        String actual = HttpServletRequests.getHeaderOrCookieValue(
+            request,
+            "a",
+            "b"
+        );
+
+        // then
+        Asserts.assertEquals(actual, "cookie");
+    }
+
+    @Test
+    public void getHeaderOrCookieValueIgnoresOtherSourcesTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getParameter("a")).thenReturn("parameter");
+        when(request.getAttribute("a")).thenReturn("attribute");
+
+        // when
+        String actual = HttpServletRequests.getHeaderOrCookieValue(request, "a");
+
+        // then
+        Asserts.assertNull(actual);
+    }
+
+    @Test
+    public void getRequestValueAnywayFirstLetterUpperCaseTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getHeader("Token")).thenReturn("header");
+
+        // when
+        String actual = HttpServletRequests.getRequestValueAnyway(
+            request,
+            "TOKEN"
+        );
+
+        // then
+        Asserts.assertEquals(actual, "header");
+    }
+
+    @Test
+    public void getRequestValueSourcePriorityTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getParameter("a")).thenReturn("parameter");
+        when(request.getHeader("a")).thenReturn("header");
+        when(request.getHeader("b")).thenReturn("header");
+        when(request.getAttribute("b")).thenReturn("attribute");
+        when(request.getAttribute("c")).thenReturn("attribute");
+        when(request.getCookies()).thenReturn(
+            new Cookie[] {new Cookie("c", "cookie")}
+        );
+
+        // when
+        // then
+        Asserts.assertEquals(
+            HttpServletRequests.getRequestValue(request, "a"),
+            "parameter"
+        );
+        Asserts.assertEquals(
+            HttpServletRequests.getRequestValue(request, "b"),
+            "header"
+        );
+        Asserts.assertEquals(
+            HttpServletRequests.getRequestValue(request, "c"),
+            "attribute"
+        );
+    }
+
+    @Test
+    public void getHeaderOrCookieValueNotFoundInCookiesTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getCookies()).thenReturn(
+            new Cookie[] {new Cookie("a", ""), new Cookie("b", "cookie")}
+        );
+
+        // when
+        String actual = HttpServletRequests.getHeaderOrCookieValue(request, "a");
+
+        // then
+        Asserts.assertNull(actual);
+    }
+
+    @Test
+    public void getHeaderOrCookieValueWithoutNamesTest() {
+        // given
+        HttpServletRequest request = mock(HttpServletRequest.class);
+
+        // when
+        String actual = HttpServletRequests.getHeaderOrCookieValue(request);
+
+        // then
+        Asserts.assertNull(actual);
+    }
 }

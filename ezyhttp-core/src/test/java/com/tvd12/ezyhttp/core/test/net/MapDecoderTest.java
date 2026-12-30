@@ -27,6 +27,48 @@ public class MapDecoderTest {
     }
 
     @Test
+    public void decodeWithoutValueTest() throws Exception {
+        // given
+        // when
+        Map<String, String> actual = MapDecoder.decodeFromString("a&b=&c=1");
+
+        // then
+        Map<String, String> expectation = new HashMap<>();
+        expectation.put("a", "");
+        expectation.put("b", "");
+        expectation.put("c", "1");
+        Asserts.assertEquals(expectation, actual);
+    }
+
+    @Test
+    public void decodeValueContainsEqualSignTest() throws Exception {
+        // given
+        // when
+        Map<String, String> actual = MapDecoder.decodeFromString(
+            "token=abc==&a=b=c&d=x%3Dy"
+        );
+
+        // then
+        Map<String, String> expectation = new HashMap<>();
+        expectation.put("token", "abc==");
+        expectation.put("a", "b=c");
+        expectation.put("d", "x=y");
+        Asserts.assertEquals(expectation, actual);
+    }
+
+    @Test
+    public void decodeIgnoreEmptyKeyTest() throws Exception {
+        // given
+        // when
+        Map<String, String> actual = MapDecoder.decodeFromString("&a=1&&=&=2&");
+
+        // then
+        Map<String, String> expectation = new HashMap<>();
+        expectation.put("a", "1");
+        Asserts.assertEquals(expectation, actual);
+    }
+
+    @Test
     public void decodeEmptyString() throws Exception {
         // given
         byte[] bytes = new byte[0];

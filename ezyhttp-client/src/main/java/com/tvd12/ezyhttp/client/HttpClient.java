@@ -54,6 +54,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +75,7 @@ public class HttpClient extends EzyLoggable {
     protected final int defaultConnectTimeout;
     protected final DataConverters dataConverters;
     protected final String defaultUserAgent;
+    protected final boolean followRedirects;
 
     public static final int NO_TIMEOUT = -1;
     private static final String FALLBACK_VERSION = "1.5.8";
@@ -86,6 +88,7 @@ public class HttpClient extends EzyLoggable {
         this.defaultUserAgent = builder.userAgent != null
             ? builder.userAgent
             : autoUserAgent(HttpClient.class.getPackage());
+        this.followRedirects = builder.followRedirects;
     }
 
     private static String autoUserAgent(Package pkg) {
@@ -152,7 +155,9 @@ public class HttpClient extends EzyLoggable {
             connection.setRequestMethod(method.toString());
             connection.setDoInput(true);
             connection.setDoOutput(method.hasOutput());
-            connection.setInstanceFollowRedirects(method == HttpMethod.GET);
+            connection.setInstanceFollowRedirects(
+                followRedirects && method == HttpMethod.GET
+            );
             MultiValueMap requestHeaders = entity != null ? entity.getHeaders() : null;
             if (requestHeaders != null) {
                 Map<String, String> encodedHeaders = requestHeaders.toMap();
@@ -434,6 +439,7 @@ public class HttpClient extends EzyLoggable {
         if (responseCode >= 400) {
             throw processDownloadError(connection, fileURL, responseCode);
         }
+        checkDownloadRedirect(connection, fileURL, responseCode);
         String disposition = connection.getHeaderField("Content-Disposition");
         String fileName = getDownloadFileName(fileURL, disposition);
         Files.createDirectories(storeLocation.toPath());
@@ -550,6 +556,7 @@ public class HttpClient extends EzyLoggable {
         if (responseCode >= 400) {
             throw processDownloadError(connection, fileURL, responseCode);
         }
+        checkDownloadRedirect(connection, fileURL, responseCode);
         try (
             InputStream inputStream = decorateInputStream(
                 connection,
@@ -650,6 +657,7 @@ public class HttpClient extends EzyLoggable {
                 if (responseCode >= 400) {
                     throw processDownloadError(connection, newFileURL, responseCode);
                 }
+                checkDownloadRedirect(connection, newFileURL, responseCode);
                 boolean redirect = responseCode == HttpURLConnection.HTTP_MOVED_TEMP
                     || responseCode == HttpURLConnection.HTTP_MOVED_PERM
                     || responseCode == HttpURLConnection.HTTP_SEE_OTHER;
@@ -734,6 +742,27 @@ public class HttpClient extends EzyLoggable {
             return new GZIPInputStream(inputStream);
         }
         return inputStream;
+    }
+
+    private void checkDownloadRedirect(
+        HttpURLConnection connection,
+        String fileURL,
+        int responseCode
+    ) {
+        if (followRedirects || responseCode < 300 || responseCode >= 400) {
+            return;
+        }
+        String location = connection.getHeaderField("Location");
+        logger.debug(
+            "download redirect is not followed: {} - {} - {}",
+            fileURL,
+            responseCode,
+            location
+        );
+        throw new HttpRequestException(
+            responseCode,
+            Collections.singletonMap("location", location)
+        );
     }
 
     private Exception processDownloadError(
@@ -971,6 +1000,9 @@ public class HttpClient extends EzyLoggable {
         int readTimeout,
         MultiValueMap requestHeaders
     ) {
+        if (!followRedirects) {
+            connection.setInstanceFollowRedirects(false);
+        }
         connection.setConnectTimeout(
             connectTimeout > 0
                 ? connectTimeout
@@ -1006,6 +1038,7 @@ public class HttpClient extends EzyLoggable {
         protected int readTimeout;
         protected int connectTimeout;
         protected String userAgent;
+        protected boolean followRedirects;
         protected ObjectMapper objectMapper;
         protected Object stringConverter;
         protected DataConverters dataConverters;
@@ -1015,6 +1048,7 @@ public class HttpClient extends EzyLoggable {
         public Builder() {
             this.readTimeout = 15 * 1000;
             this.connectTimeout = 15 * 1000;
+            this.followRedirects = true;
             this.bodyConverterList = new ArrayList<>();
             this.bodyConverterMap = new HashMap<>();
         }
@@ -1031,6 +1065,11 @@ public class HttpClient extends EzyLoggable {
 
         public Builder userAgent(String userAgent) {
             this.userAgent = userAgent;
+            return this;
+        }
+
+        public Builder followRedirects(boolean followRedirects) {
+            this.followRedirects = followRedirects;
             return this;
         }
 

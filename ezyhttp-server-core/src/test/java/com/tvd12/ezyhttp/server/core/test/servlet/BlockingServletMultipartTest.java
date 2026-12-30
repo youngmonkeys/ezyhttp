@@ -148,7 +148,7 @@ public class BlockingServletMultipartTest {
     }
 
     @Test
-    public void normalFormInterceptorStillSeesBodyFieldsTest() throws Exception {
+    public void formInterceptorCannotSeeBodyFieldsTest() throws Exception {
         ComponentManager componentManager = new ComponentManager();
         componentManager.setServerPort(PORT);
         BlockingServlet sut = new BlockingServlet(componentManager);
@@ -185,7 +185,7 @@ public class BlockingServletMultipartTest {
 
         sut.service(request, response);
 
-        Asserts.assertEquals(seenByInterceptor.get("csrf"), "token");
+        Asserts.assertNull(seenByInterceptor.get("csrf"));
         verify(response, times(1)).setStatus(StatusCodes.NOT_ACCEPTABLE);
 
         componentManager.destroy();

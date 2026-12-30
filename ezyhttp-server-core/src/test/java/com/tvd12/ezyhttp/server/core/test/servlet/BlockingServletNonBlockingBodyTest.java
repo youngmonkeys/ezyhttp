@@ -206,7 +206,7 @@ public class BlockingServletNonBlockingBodyTest {
     }
 
     @Test
-    public void formBodyReadByContainerTest() throws Exception {
+    public void formBodyReadNonBlockingTest() throws Exception {
         // given
         ComponentManager componentManager = new ComponentManager();
         EchoRequestHandler requestHandler = addHandler(componentManager);
@@ -217,7 +217,7 @@ public class BlockingServletNonBlockingBodyTest {
         HttpServletRequest request = newRequest(
             7,
             ContentTypes.APPLICATION_X_WWW_FORM_URLENCODED,
-            new BlockingServletInputStream("who=one"),
+            new ImmediateServletInputStream("who=one"),
             asyncContext
         );
         HttpServletResponse response = newResponse();
@@ -226,8 +226,10 @@ public class BlockingServletNonBlockingBodyTest {
         sut.service(request, response);
 
         // then
+        Asserts.assertEquals(requestHandler.body.get(), "who=one");
         Asserts.assertEquals(requestHandler.calls.get(), 1);
-        verify(request, never()).startAsync(any(), any());
+        verify(request, times(1)).startAsync(any(), any());
+        verify(asyncContext, times(1)).complete();
 
         sut.destroy();
         componentManager.destroy();
@@ -433,7 +435,7 @@ public class BlockingServletNonBlockingBodyTest {
                 arguments
             )
         );
-        Asserts.assertFalse(
+        Asserts.assertTrue(
             sut.isReadable(
                 newRequest(10, ContentTypes.APPLICATION_X_WWW_FORM_URLENCODED, null, null),
                 arguments

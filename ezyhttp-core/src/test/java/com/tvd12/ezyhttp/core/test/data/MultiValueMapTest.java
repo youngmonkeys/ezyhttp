@@ -106,4 +106,40 @@ public class MultiValueMapTest {
         Asserts.assertEquals(actual3, expectation3);
         Asserts.assertEquals(new HashMap<>(), actual4);
     }
+
+    @Test
+    public void getValueMapValueContainsEqualSignTest() {
+        // given
+        MultiValueMap sut = MultiValueMap.builder()
+            .setValue("Cookie", "token=abc==; a=b=c; b=; c")
+            .build();
+
+        // when
+        Map<String, String> actual = sut.getValueMap("Cookie");
+
+        // then
+        Map<String, String> expectation = new HashMap<>();
+        expectation.put("token", "abc==");
+        expectation.put("a", "b=c");
+        expectation.put("b", "");
+        expectation.put("c", null);
+        Asserts.assertEquals(actual, expectation);
+    }
+
+    @Test
+    public void getValueMapIgnoreEmptyKeyTest() {
+        // given
+        MultiValueMap sut = MultiValueMap.builder()
+            .setValue("Cookie", "a=1;; =2;=; b=3")
+            .build();
+
+        // when
+        Map<String, String> actual = sut.getValueMap("Cookie");
+
+        // then
+        Map<String, String> expectation = new HashMap<>();
+        expectation.put("a", "1");
+        expectation.put("b", "3");
+        Asserts.assertEquals(actual, expectation);
+    }
 }

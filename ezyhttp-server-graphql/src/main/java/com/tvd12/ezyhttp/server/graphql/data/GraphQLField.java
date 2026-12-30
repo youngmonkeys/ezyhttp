@@ -9,6 +9,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -26,12 +27,51 @@ public class GraphQLField {
         this.name = builder.name;
         this.arguments = builder.arguments;
         this.fields = builder.fields != null
-            ? builder.fields
+            ? mergeFields(builder.fields)
             : Collections.emptyList();
         this.fieldByName = newHashMap(
             fields,
             GraphQLField::getName
         );
+    }
+
+    private static List<GraphQLField> mergeFields(
+        List<GraphQLField> fields
+    ) {
+        Map<String, List<GraphQLField>> fieldsByName = new LinkedHashMap<>();
+        for (GraphQLField field : fields) {
+            fieldsByName
+                .computeIfAbsent(field.name, k -> new ArrayList<>())
+                .add(field);
+        }
+        if (fieldsByName.size() == fields.size()) {
+            return fields;
+        }
+        List<GraphQLField> answer = new ArrayList<>(fieldsByName.size());
+        for (List<GraphQLField> sameNameFields : fieldsByName.values()) {
+            answer.add(
+                sameNameFields.size() == 1
+                    ? sameNameFields.get(0)
+                    : mergeSameNameFields(sameNameFields)
+            );
+        }
+        return answer;
+    }
+
+    private static GraphQLField mergeSameNameFields(
+        List<GraphQLField> sameNameFields
+    ) {
+        Builder builder = new Builder();
+        for (GraphQLField field : sameNameFields) {
+            builder.name(field.name);
+            if (field.arguments != null) {
+                builder.arguments(field.arguments);
+            }
+            for (GraphQLField child : field.fields) {
+                builder.addField(child);
+            }
+        }
+        return builder.build();
     }
 
     public GraphQLField getField(String fieldName) {

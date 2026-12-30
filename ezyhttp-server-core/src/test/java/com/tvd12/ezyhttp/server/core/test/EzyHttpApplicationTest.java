@@ -1,16 +1,22 @@
 package com.tvd12.ezyhttp.server.core.test;
 
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import org.mockito.InOrder;
 import org.testng.annotations.Test;
 
 import com.tvd12.ezyfox.bean.EzyBeanContext;
+import com.tvd12.ezyfox.util.EzyStoppable;
 import com.tvd12.ezyhttp.core.resources.ResourceDownloadManager;
 import com.tvd12.ezyhttp.server.core.ApplicationContext;
+import com.tvd12.ezyhttp.server.core.ApplicationEntry;
 import com.tvd12.ezyhttp.server.core.EzyHttpApplication;
 import com.tvd12.ezyhttp.server.core.afterready.FailedAfterReadyConfig;
 import com.tvd12.ezyhttp.server.core.afterready.SucceededAfterReadyConfig;
@@ -114,6 +120,42 @@ public class EzyHttpApplicationTest {
     }
 
     @Test
+    public void stopServerBeforeDestroyContextTest() {
+        // given
+        ApplicationContext context = mock(ApplicationContext.class);
+        StoppableEntry entry = mock(StoppableEntry.class);
+        when(context.getAnnotatedSingleton(ApplicationBootstrap.class))
+            .thenReturn(entry);
+        EzyHttpApplication sut = new EzyHttpApplication(context);
+
+        // when
+        sut.stop();
+
+        // then
+        InOrder inOrder = inOrder(entry, context);
+        inOrder.verify(entry, times(1)).stop();
+        inOrder.verify(context, times(1)).destroy();
+    }
+
+    @Test
+    public void destroyContextWhenStopServerFailedTest() {
+        // given
+        ApplicationContext context = mock(ApplicationContext.class);
+        StoppableEntry entry = mock(StoppableEntry.class);
+        doThrow(new IllegalStateException("test")).when(entry).stop();
+        when(context.getAnnotatedSingleton(ApplicationBootstrap.class))
+            .thenReturn(entry);
+        EzyHttpApplication sut = new EzyHttpApplication(context);
+
+        // when
+        sut.stop();
+
+        // then
+        verify(entry, times(1)).stop();
+        verify(context, times(1)).destroy();
+    }
+
+    @Test
     public void testDisablePrintBanner() throws Exception {
         // given
         System.setProperty(EzyBeanContext.ACTIVE_PROFILES_KEY, "disable");
@@ -129,4 +171,6 @@ public class EzyHttpApplicationTest {
         Asserts.assertFalse(bannerPrintable);
         sut.stop();
     }
+
+    public interface StoppableEntry extends ApplicationEntry, EzyStoppable {}
 }
