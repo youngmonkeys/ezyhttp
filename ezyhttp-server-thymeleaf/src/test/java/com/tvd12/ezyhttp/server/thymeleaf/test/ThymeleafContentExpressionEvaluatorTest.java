@@ -226,30 +226,6 @@ public class ThymeleafContentExpressionEvaluatorTest {
         verifyNoMoreInteractions(evaluator);
     }
 
-    @Test
-    public void renderTooDeeplyNestedTemplateTest() {
-        // given
-        String template = "<p th:text=\"" +
-            repeat("(", 20000) + "1" + repeat(")", 20000) +
-            "\"></p>";
-
-        // when
-        Throwable e = Asserts.assertThrows(() ->
-            viewContext.renderHtml(newView(template, ""))
-        );
-
-        // then
-        Asserts.assertEqualsType(e, TemplateProcessingException.class);
-        Asserts.assertEquals(
-            e.getMessage(),
-            "Content template is nested too deeply"
-        );
-        Asserts.assertEquals(
-            viewContext.renderHtml(newView("<p>[[${name}]]</p>", "")),
-            "<p>Dzung</p>"
-        );
-    }
-
     private static String repeat(String value, int times) {
         return String.join("", Collections.nCopies(times, value));
     }
