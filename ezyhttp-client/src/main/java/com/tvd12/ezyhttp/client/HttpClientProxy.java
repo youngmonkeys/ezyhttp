@@ -507,6 +507,11 @@ public class HttpClientProxy
             return this;
         }
 
+        public Builder followRedirects(boolean followRedirects) {
+            clientBuilder.followRedirects(followRedirects);
+            return this;
+        }
+
         public Builder setStringConverter(Object converter) {
             clientBuilder.setStringConverter(converter);
             return this;
